@@ -1,10 +1,10 @@
-# Emulator screenshots
+# Emulator screenshots — F1rth 0.3.1
 
-Actual UI captures from two Android 15 emulators exchanging Bluetooth messages.
+Actual UI captures from two Android 15 emulators running F1rth 0.3.1 and exchanging Bluetooth LE messages with hybrid PQ (X-Wing + NoisePSK XX + ML-DSA-65).
 
-- `01-nearby.png`: discovery/device selection.
-- `02-verification.png`: required in-person security-code comparison.
-- `03-conversation.png`: bidirectional chat and delivery status.
-- `overview.png`: resized side-by-side montage of the above.
+- `01-nearby.png`: F1rth home screen with Nearby mode active and a discovered peer (`@nora`).
+- `02-verification.png`: full 8-group security-code verification sheet.
+- `03-conversation.png`: verified direct Bluetooth hybrid-PQ conversation with delivery receipts.
+- `overview.png`: side-by-side montage of all three screens.
 
-The release uses FLAG_SECURE and intentionally blocks screenshots. These captures were made from a temporary copy of the source under `/tmp/hearth-screenshot-preview/` with only that flag removed. Production source and the signed release APK were not changed. The emulators were restored to the signed release afterward. Device names shown are emulator defaults; messages are demonstration text. The status-bar clock was set with Android demo mode.
+The release uses `FLAG_SECURE` and intentionally blocks screenshots. These captures were made from a temporary copy of the source under `/tmp/f1rth-screenshot-preview/` with only that flag omitted, then deleted. Production source and the signed release APK were not changed. The emulators were restored to the signed release afterward. Messages shown are demonstration text, and the status-bar clock was normalized with Android demo mode.
