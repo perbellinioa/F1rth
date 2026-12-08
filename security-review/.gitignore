@@ -1,0 +1,5 @@
+snapshot/
+evidence/classes/
+poc/overlay/.gradle/
+poc/overlay/build/
+*.zip

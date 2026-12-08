@@ -1,0 +1,32 @@
+plugins { id 'com.android.application' }
+def localSigning = new Properties()
+def signingFile = rootProject.file('signing.properties')
+if (signingFile.exists()) signingFile.withInputStream { localSigning.load(it) }
+android {
+    namespace 'app.f1rth'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.f1rth'; minSdk 26; targetSdk 35; versionCode 5; versionName '0.3.1'
+        testInstrumentationRunner (project.findProperty('f1rthTestRunner') ?: 'app.f1rth.SmokeRunner')
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+    signingConfigs {
+        if (!localSigning.isEmpty()) {
+            localRelease {
+                storeFile rootProject.file(localSigning['storeFile'])
+                storePassword localSigning['storePassword']
+                keyAlias localSigning['keyAlias']
+                keyPassword localSigning['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (!localSigning.isEmpty()) signingConfig signingConfigs.localRelease
+        }
+    }
+    lint { abortOnError true }
+    packaging { resources { excludes += ['META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA', 'META-INF/versions/**'] } }
+}
+dependencies { implementation project(':core') }

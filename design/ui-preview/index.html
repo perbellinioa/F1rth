@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Hearth — a little closer · UI concept</title>
+<style>
+:root {
+  --board: #ece9e1; --paper: #f8f6f0; --card: #fffdf8; --ink: #263d34;
+  --muted: #5e6b60; --line: #e1e5da; --green: #2c634c; --green-ink: #fffdf7;
+  --sage: #e5ecdf; --sage-ink: #355b45; --outgoing: #dce9d7; --terracotta: #a2593c;
+  --peach: #f2e6db; --danger: #a54b43; --rim: #334238; --shadow: 0 20px 44px #263d3412;
+  --sans: "Adwaita Sans", "Noto Sans", system-ui, sans-serif;
+  --serif: "Nimbus Roman", "Liberation Serif", Georgia, serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--board); color: var(--ink); font: 14px/1.5 var(--sans); transition: background .2s, color .2s; }
+body.dark {
+  --board: #151e19; --paper: #202b24; --card: #29362d; --ink: #eceee0;
+  --muted: #adb6a7; --line: #3b493e; --green: #b0cba6; --green-ink: #1c3325;
+  --sage: #344639; --sage-ink: #c7ddbb; --outgoing: #3d5540; --terracotta: #d99c76;
+  --peach: #49382d; --danger: #ecaaa1; --rim: #526253; --shadow: 0 20px 44px #0003;
+}
+button, input, textarea { font: inherit; }
+button { cursor: pointer; color: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid var(--terracotta); outline-offset: 4px; }
+button:disabled { cursor: default; opacity: .65; }
+svg { display: inline-block; width: 22px; height: 22px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+[hidden] { display: none !important; }
+.board { max-width: 1640px; margin: auto; padding: 38px 36px 44px; }
+.board-header { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+.wordmark { display: flex; gap: 12px; align-items: center; font-size: 22px; font-weight: 650; letter-spacing: -.7px; }
+.brand-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 14px; color: var(--terracotta); background: var(--peach); }
+.brand-icon svg { width: 26px; height: 26px; }
+.design-tag { padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; font-size: 10px; letter-spacing: 1px; font-weight: 600; margin-left: 6px; color: var(--muted); }
+.tools { display: flex; align-items: center; gap: 8px; }
+.tool { border: 1px solid var(--line); background: var(--card); border-radius: 24px; padding: 9px 15px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; }
+.tool svg { width: 17px; height: 17px; }
+.tool.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.introduction { margin: 30px 0 26px; display: flex; justify-content: space-between; align-items: flex-end; gap: 30px; }
+.introduction h1 { font: 44px/1.08 var(--serif); letter-spacing: -1.3px; margin: 0 0 10px; }
+.introduction p { color: var(--muted); margin: 0; max-width: 720px; font-size: 15px; }
+.palette { display: flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.swatch { width: 18px; height: 18px; border-radius: 50%; border: 1px solid #0001; }
+.navigation { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 25px; }
+.navigation .tool { padding: 7px 14px; font-size: 12px; }
+.gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px; align-items: start; }
+.scene { min-width: 0; }
+.scene-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 11px; font-size: 12px; font-weight: 600; }
+.scene-number { display: grid; place-items: center; border-radius: 50%; width: 22px; height: 22px; border: 1px solid var(--muted); color: var(--muted); font-size: 10px; }
+.phone { height: 780px; border: 7px solid var(--rim); border-radius: 38px; background: var(--paper); overflow: hidden; box-shadow: var(--shadow); position: relative; display: flex; flex-direction: column; }
+.statusbar { height: 42px; padding: 11px 21px 0; display: flex; justify-content: space-between; align-items: flex-start; flex-shrink: 0; font-size: 12px; font-weight: 650; }
+.status-icons { display: flex; gap: 5px; align-items: center; padding-top: 2px; }
+.status-icons svg { width: 15px; height: 15px; stroke-width: 2; }
+.screen { padding: 10px 20px 0; flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; overflow: auto; scrollbar-width: none; }
+.screen::-webkit-scrollbar { display: none; }
+.app-header { display: flex; align-items: center; justify-content: space-between; min-height: 44px; flex-shrink: 0; }
+.app-brand { display: flex; align-items: center; gap: 9px; font-size: 21px; font-weight: 650; letter-spacing: -.65px; }
+.app-brand .brand-icon { width: 33px; height: 33px; border-radius: 11px; }
+.app-brand .brand-icon svg { width: 22px; height: 22px; }
+.icon-button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; }
+.icon-button:hover { background: var(--sage); }
+.home-intro { margin: 20px 0 19px; }
+.eyebrow { color: var(--terracotta); font-size: 10px; font-weight: 650; letter-spacing: 1.4px; text-transform: uppercase; }
+.home-intro h2 { font: 38px/1.05 var(--serif); letter-spacing: -1.15px; margin: 8px 0 11px; }
+.home-intro p { font-size: 13px; color: var(--muted); margin: 0; max-width: 260px; }
+.availability { padding: 16px; border-radius: 21px; background: var(--sage); }
+.availability-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.availability-label { display: flex; align-items: center; gap: 10px; }
+.availability-label svg { width: 23px; height: 23px; color: var(--sage-ink); }
+.availability strong { font-size: 14px; font-weight: 650; }
+.availability p { margin: 7px 0 0; font-size: 11px; color: var(--sage-ink); }
+.toggle { width: 45px; height: 28px; border: 0; border-radius: 20px; background: var(--green); padding: 4px; flex-shrink: 0; }
+.toggle span { display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--green-ink); transform: translateX(17px); transition: transform .2s; }
+.toggle[aria-checked="false"] { background: var(--muted); }
+.toggle[aria-checked="false"] span { transform: translateX(0); background: var(--paper); }
+.duration-button { background: transparent; border: 0; padding: 8px 0 0; color: var(--sage-ink); text-decoration: underline; text-underline-offset: 3px; font-size: 11px; }
+.section-label { display: flex; align-items: center; justify-content: space-between; margin: 25px 0 12px; font-weight: 650; font-size: 14px; }
+.searching { display: inline-flex; gap: 5px; align-items: center; font-size: 10px; font-weight: 400; color: var(--muted); }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; flex-shrink: 0; }
+.peer { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 83px; margin-bottom: 9px; padding: 13px; border: 1px solid var(--line); border-radius: 19px; text-align: left; background: var(--card); transition: transform .15s; }
+.peer:hover { transform: translateY(-2px); border-color: var(--muted); }
+.avatar { width: 44px; height: 44px; border-radius: 16px; background: var(--sage); display: grid; place-items: center; color: var(--sage-ink); font: 25px/1 var(--serif); flex-shrink: 0; }
+.avatar.peach { background: var(--peach); color: var(--terracotta); }
+.peer-info { flex: 1; }
+.peer-info strong { display: block; font-size: 14px; font-weight: 600; }
+.handle { font-size: 11px; color: var(--muted); }
+.peer-status { display: block; font-size: 10px; color: var(--sage-ink); margin-top: 3px; }
+.peer > svg { width: 17px; height: 17px; color: var(--muted); }
+.peer-note { color: var(--muted); font-size: 10px; line-height: 1.55; margin: 3px 3px 0; }
+.empty-state { text-align: center; padding: 20px 10px; color: var(--muted); font-size: 12px; }
+.empty-state svg { width: 32px; height: 32px; margin: 0 0 9px; }
+.empty-state strong { display: block; color: var(--ink); margin-bottom: 5px; font-size: 14px; }
+.home-footer { margin-top: auto; padding: 17px 0 10px; text-align: center; color: var(--muted); font-size: 10px; }
+.home-footer > div { display: flex; gap: 5px; justify-content: center; align-items: center; }
+.home-footer svg { width: 13px; height: 13px; }
+.link-button { border: 0; background: transparent; color: var(--muted); font-size: 11px; padding: 8px 12px; text-decoration: underline; text-underline-offset: 3px; }
+.navbar { height: 21px; display: grid; place-items: center; flex-shrink: 0; }
+.navbar span { display: block; background: var(--ink); opacity: .7; width: 89px; height: 4px; border-radius: 5px; }
+.caption { font-size: 12px; color: var(--muted); margin: 14px 3px 0; line-height: 1.6; }
+.caption strong { color: var(--ink); font-weight: 600; }
+.stage-top { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 600; margin-left: -9px; }
+.request-center { text-align: center; margin: 38px 0 21px; }
+.request-illustration { position: relative; width: 106px; margin: 0 auto 25px; padding: 13px; }
+.request-illustration:before, .request-illustration:after { content: ""; position: absolute; inset: 0; border: 1px solid var(--line); border-radius: 34px; transform: rotate(12deg); }
+.request-illustration:after { transform: rotate(-12deg); }
+.request-illustration .avatar { width: 80px; height: 80px; border-radius: 26px; font-size: 44px; position: relative; z-index: 1; }
+.request-center h2 { margin: 0 0 10px; font: 32px/1.1 var(--serif); letter-spacing: -.7px; }
+.request-center p { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0; }
+.person-tag { background: var(--card); border: 1px solid var(--line); border-radius: 17px; padding: 14px 16px; display: flex; gap: 10px; align-items: center; }
+.person-tag svg { width: 18px; height: 18px; color: var(--terracotta); }
+.person-tag strong { display: block; font-size: 13px; font-weight: 600; }
+.person-tag small { color: var(--muted); font-size: 11px; }
+.info-panel { padding: 16px 0; margin: 9px 0; display: flex; align-items: flex-start; gap: 10px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.info-panel svg { width: 19px; height: 19px; margin-top: 2px; }
+.info-panel p { margin: 0; }
+.actions { margin-top: auto; padding: 15px 0 15px; display: grid; gap: 10px; }
+.primary, .secondary { width: 100%; min-height: 49px; border-radius: 16px; border: 0; padding: 11px 14px; display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.primary { background: var(--green); color: var(--green-ink); }
+.primary:hover { filter: brightness(.94); }
+.primary svg { width: 18px; height: 18px; }
+.secondary { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.secondary.danger { color: var(--danger); }
+.security-illustration { width: 62px; height: 62px; border-radius: 22px; display: grid; place-items: center; background: var(--sage); color: var(--sage-ink); margin: 27px 0 18px; }
+.security-illustration svg { width: 31px; height: 31px; }
+.verification-heading { font: 31px/1.09 var(--serif); letter-spacing: -.7px; margin: 0 0 11px; }
+.verification-copy { font-size: 12px; color: var(--muted); margin: 0 0 20px; line-height: 1.65; }
+.code-card { background: var(--card); border: 1px solid var(--line); border-radius: 21px; padding: 18px 14px; }
+.code-label { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; margin-bottom: 14px; }
+.code-label svg { width: 13px; height: 13px; }
+.code-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px 5px; }
+.code-grid span { font: 600 17px/1.45 "Adwaita Mono", "Liberation Mono", monospace; text-align: center; letter-spacing: -.5px; padding: 6px 0; border-radius: 8px; background: var(--paper); }
+.code-card p { margin: 13px 0 0; color: var(--muted); font-size: 10px; }
+.verification-reminder { color: var(--muted); display: flex; gap: 9px; font-size: 12px; margin: 18px 0 8px; line-height: 1.6; }
+.verification-reminder svg { width: 17px; height: 17px; margin-top: 2px; color: var(--terracotta); }
+.approval-state { margin: 12px 0 0; color: var(--sage-ink); background: var(--sage); border-radius: 12px; padding: 11px 12px; font-size: 11px; }
+.simulation { border: 1px dashed var(--muted); background: transparent; border-radius: 9px; padding: 7px 10px; margin-top: 9px; font-size: 11px; color: var(--muted); width: 100%; }
+.chat-screen { padding: 8px 0 0; overflow: hidden; }
+.chat-header { display: flex; align-items: center; gap: 9px; padding: 0 12px 15px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.chat-header .avatar { width: 39px; height: 39px; border-radius: 14px; font-size: 22px; }
+.chat-person { flex: 1; }
+.chat-person strong { font-size: 15px; font-weight: 650; }
+.verified-label { display: flex; align-items: center; gap: 4px; font-size: 9px; color: var(--sage-ink); margin-top: 1px; }
+.verified-label svg { width: 11px; height: 11px; }
+.chat-header .icon-button { width: 37px; }
+.chat-header .icon-button svg { width: 20px; }
+.chat-history { flex: 1; overflow-y: auto; padding: 17px 16px 10px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.session-note { text-align: center; margin: 0 4px 22px; color: var(--muted); }
+.session-note strong { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 500; }
+.session-note svg { width: 13px; height: 13px; }
+.session-note p { font-size: 10px; margin: 5px 0 0; line-height: 1.5; }
+.date-divider { text-align: center; color: var(--muted); font-size: 9px; letter-spacing: .7px; margin: 0 0 18px; }
+.bubble-row { display: flex; flex-direction: column; align-items: flex-start; margin: 0 0 15px; padding-right: 32px; }
+.bubble-row.mine { align-items: flex-end; padding-left: 32px; padding-right: 0; }
+.bubble { border-radius: 19px 19px 19px 5px; border: 1px solid var(--line); padding: 11px 13px; background: var(--card); font-size: 15px; line-height: 1.5; max-width: 100%; overflow-wrap: anywhere; white-space: pre-wrap; }
+.mine .bubble { background: var(--outgoing); border-color: transparent; border-radius: 19px 19px 5px 19px; }
+.receipt { display: flex; align-items: center; gap: 4px; font-size: 9px; color: var(--muted); margin: 4px 5px 0; }
+.receipt svg { width: 13px; height: 13px; }
+.composer-wrap { padding: 10px 12px 5px; border-top: 1px solid var(--line); background: var(--paper); flex-shrink: 0; }
+.composer { display: flex; align-items: center; gap: 7px; background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 5px 5px 5px 14px; }
+.composer textarea { background: transparent; border: 0; resize: none; color: var(--ink); width: 0; min-width: 0; flex: 1; height: 30px; max-height: 76px; font-size: 14px; padding: 6px 0; line-height: 18px; }
+.composer textarea::placeholder { color: var(--muted); }
+.composer textarea:focus { outline-offset: 0; outline-width: 1px; border-radius: 4px; }
+.send-button { width: 35px; height: 35px; border: 0; border-radius: 50%; display: grid; place-items: center; color: var(--green-ink); background: var(--green); flex-shrink: 0; }
+.send-button svg { width: 18px; height: 18px; }
+.composer-footnote { font-size: 9px; text-align: center; color: var(--muted); padding: 6px 0 1px; }
+.sheet-overlay { position: absolute; inset: 0; z-index: 10; background: #152a2260; display: flex; align-items: flex-end; }
+.sheet { width: 100%; background: var(--paper); border-radius: 25px 25px 0 0; padding: 16px 20px 22px; max-height: 94%; overflow: auto; }
+.sheet-grip { margin: 0 auto 16px; height: 4px; width: 35px; background: var(--line); border-radius: 3px; }
+.sheet-title { display: flex; align-items: center; justify-content: space-between; }
+.sheet h3 { font: 27px/1.15 var(--serif); letter-spacing: -.5px; margin: 0 0 7px; }
+.sheet p { color: var(--muted); font-size: 12px; line-height: 1.65; }
+.field-label { display: block; font-size: 11px; font-weight: 600; margin: 15px 0 7px; }
+.sheet input { width: 100%; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 12px; min-height: 44px; padding: 10px 12px; }
+.duration-options { display: flex; gap: 6px; }
+.duration-option { background: var(--card); border: 1px solid var(--line); flex: 1; border-radius: 11px; padding: 10px 4px; font-size: 11px; }
+.duration-option[aria-pressed="true"] { background: var(--sage); color: var(--sage-ink); border-color: var(--green); }
+.checkbox-row { display: flex; align-items: flex-start; gap: 9px; margin: 17px 0; font-size: 12px; }
+.checkbox-row input { width: 17px; height: 17px; min-height: 0; margin-top: 3px; accent-color: var(--green); }
+.checkbox-row small { display: block; color: var(--muted); font-size: 10px; margin-top: 3px; }
+.sheet-note { background: var(--sage); color: var(--sage-ink) !important; padding: 12px; border-radius: 12px; font-size: 10px !important; }
+.sheet .primary { margin-top: 17px; }
+.toast { position: absolute; left: 18px; right: 18px; bottom: 45px; padding: 12px 14px; border-radius: 14px; background: var(--ink); color: var(--paper); z-index: 20; font-size: 12px; box-shadow: var(--shadow); }
+.notification-section { margin-top: 35px; border: 1px solid var(--line); border-radius: 23px; padding: 24px; display: grid; grid-template-columns: 1.05fr 1.1fr 1fr; gap: 30px; background: var(--paper); }
+.notification-section h2 { font: 29px/1.15 var(--serif); letter-spacing: -.5px; margin: 5px 0 9px; }
+.notification-section p { color: var(--muted); font-size: 12px; margin: 0; line-height: 1.7; }
+.notification { background: var(--sage); border-radius: 21px; padding: 14px 17px; margin-top: 9px; }
+.notification-app { display: flex; align-items: center; gap: 5px; color: var(--sage-ink); font-size: 10px; margin-bottom: 9px; }
+.notification-app svg { width: 14px; height: 14px; }
+.notification strong { display: block; font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+.notification p { color: var(--sage-ink); font-size: 11px; }
+.notification-actions { display: flex; gap: 17px; margin: 10px 0 0; }
+.notification-actions button { background: transparent; border: 0; padding: 4px 0; font-size: 11px; color: var(--sage-ink); font-weight: 650; min-height: 28px; }
+.notification-caption { color: var(--muted); font-size: 10px; margin-top: 8px; }
+.footnote { display: flex; justify-content: space-between; gap: 25px; margin-top: 24px; color: var(--muted); font-size: 11px; }
+.footnote p { margin: 0; max-width: 860px; }
+.focus-mode .gallery { grid-template-columns: minmax(290px, 370px); justify-content: center; }
+.focus-mode .scene { display: none; }
+.focus-mode .scene.selected { display: block; }
+.focus-mode .phone { height: 785px; }
+.focus-mode .notification-section { max-width: 1100px; margin-left: auto; margin-right: auto; }
+@media (max-width: 1280px) {
+  .gallery { grid-template-columns: repeat(2, minmax(0, 350px)); justify-content: center; gap: 32px; }
+  .notification-section { grid-template-columns: 1fr 1fr; }
+  .notification-intro { grid-column: 1 / -1; }
+}
+@media (max-width: 700px) {
+  .board { padding: 22px 15px 30px; }
+  .board-header { gap: 10px; }
+  .design-tag { display: none; }
+  .wordmark { font-size: 20px; }
+  .tools .tool { font-size: 0; gap: 0; width: 42px; padding: 8px; }
+  .tools .tool svg { width: 19px; height: 19px; }
+  .introduction { margin: 25px 0; display: block; }
+  .introduction h1 { font-size: 37px; }
+  .introduction p { font-size: 13px; }
+  .palette { margin-top: 15px; }
+  .gallery { grid-template-columns: minmax(0, 350px); gap: 30px; }
+  .phone { height: 775px; }
+  .notification-section { grid-template-columns: 1fr; padding: 20px; gap: 20px; }
+  .notification-intro { grid-column: auto; }
+  .footnote { display: block; }
+  .footnote p + p { margin-top: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden">
+<defs>
+<symbol id="hearth" viewBox="0 0 24 24"><path d="M4 21V10l8-6 8 6v11M8 21v-6h8v6M2 21h20"/><path d="M12 13c-3 3-2 5 0 5s3-2 0-5Z"/></symbol>
+<symbol id="waves" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4m8.4-8.4a6 6 0 0 1 0 8.4M4.3 4.3a11 11 0 0 0 0 15.4m15.4-15.4a11 11 0 0 1 0 15.4"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6Z"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7M7 12h14"/></symbol>
+<symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="var(--paper)"/><circle cx="15" cy="17" r="3" fill="var(--paper)"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/></symbol>
+<symbol id="send" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 5v15"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+<symbol id="checks" viewBox="0 0 24 24"><path d="m2 12 4 4L16 6m-5 9 1 1L22 6"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 1 6M4 5v6h6"/></symbol>
+<symbol id="signal" viewBox="0 0 24 24"><path d="M4 20v-3m5 3v-7m5 7V9m5 11V4"/></symbol>
+<symbol id="battery" viewBox="0 0 24 24"><rect x="2" y="6" width="18" height="12" rx="2"/><path d="M23 10v4M6 10h10v4H6Z"/></symbol>
+<symbol id="bluetooth" viewBox="0 0 24 24"><path d="m6 7 12 10-6 5V2l6 5L6 17"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5Zm5 3h4"/></symbol>
+</defs>
+</svg>
+<main class="board">
+<header class="board-header">
+  <div class="wordmark"><span class="brand-icon"><svg><use href="#hearth"/></svg></span>hearth<span class="design-tag">UI CONCEPT · 01</span></div>
+  <div class="tools">
+    <button class="tool" id="theme-toggle" aria-label="Switch to dark theme" aria-pressed="false"><svg><use href="#moon"/></svg><span id="theme-label">Dark preview</span></button>
+    <button class="tool" id="reset-preview" aria-label="Reset the mockup"><svg><use href="#reset"/></svg>Reset</button>
+  </div>
+</header>
+<section class="introduction">
+  <div><h1>A little closer. A lot more human.</h1><p>A quiet, warm messenger for people nearby. Explore the proposed screens below—nothing here uses Bluetooth, saves messages, or changes the installed app.</p></div>
+  <div class="palette"><span class="swatch" style="background:#f8f6f0"></span><span class="swatch" style="background:#dce9d7"></span><span class="swatch" style="background:#2c634c"></span><span class="swatch" style="background:#a2593c"></span>Ivory · sage · forest · clay</div>
+</section>
+<nav class="navigation" aria-label="Mockup screens">
+  <button class="tool active" data-view="all" aria-pressed="true"><svg><use href="#grid"/></svg>All screens</button>
+  <button class="tool" data-view="nearby" aria-pressed="false">01 · Nearby</button>
+  <button class="tool" data-view="request" aria-pressed="false">02 · Chat request</button>
+  <button class="tool" data-view="verify" aria-pressed="false">03 · Verification</button>
+  <button class="tool" data-view="chat" aria-pressed="false">04 · Conversation</button>
+</nav>
+<div class="gallery">
+<section class="scene selected" data-scene="nearby">
+  <div class="scene-heading"><span class="scene-number">01</span>A Hearth-only welcome</div>
+  <div class="phone" id="nearby-phone">
+    <div class="statusbar"><span>10:24</span><span class="status-icons"><svg><use href="#signal"/></svg><svg><use href="#battery"/></svg></span></div>
+    <div class="screen">
+      <div class="app-header"><div class="app-brand"><span class="brand-icon"><svg><use href="#hearth"/></svg></span>hearth</div><button class="icon-button" id="open-settings" aria-label="Nearby mode settings"><svg><use href="#settings"/></svg></button></div>
+      <div class="home-intro"><div class="eyebrow">OFFLINE. ON YOUR TERMS.</div><h2>Good company.<br>A little closer.</h2><p>A quiet place to find each other.<br>No accounts. No internet needed.</p></div>
+      <div class="availability">
+        <div class="availability-top"><div class="availability-label"><svg><use href="#waves"/></svg><strong id="availability-title">You're nearby.</strong></div><button class="toggle" id="nearby-toggle" role="switch" aria-checked="true" aria-label="Go nearby"><span></span></button></div>
+        <p id="availability-detail">Visible as @willow · 24 min left</p>
+        <button class="duration-button" id="open-duration">Nearby for 30 minutes · change</button>
+      </div>
+      <div class="section-label"><span>Here with you <span id="peer-count" class="handle">· 2</span></span><span class="searching" id="search-state"><span class="dot"></span>Looking nearby</span></div>
+      <div id="peer-list">
+        <button class="peer" data-peer="Nora" data-handle="nora"><span class="avatar">N</span><span class="peer-info"><strong>Nora <span class="handle">@nora</span></strong><span class="peer-status"><span class="dot"></span> Available to chat</span></span><svg><use href="#chevron"/></svg></button>
+        <button class="peer" data-peer="Sam" data-handle="sam"><span class="avatar peach">S</span><span class="peer-info"><strong>Sam <span class="handle">@sam</span></strong><span class="peer-status"><span class="dot"></span> Available to chat</span></span><svg><use href="#chevron"/></svg></button>
+        <p class="peer-note">Only peers advertising Hearth appear here.<br>Names aren't verified until you compare security codes.</p>
+      </div>
+      <div class="empty-state" id="idle-state" hidden><svg><use href="#waves"/></svg><strong>Your space, your pace.</strong>Turn on Nearby mode when you want to be found. It won't start on its own.</div>
+      <div class="home-footer"><div><svg><use href="#lock"/></svg>One to one. No saved chat history.</div><button class="link-button" id="open-privacy">Privacy, simply explained</button></div>
+    </div>
+    <div class="navbar"><span></span></div>
+    <div class="sheet-overlay" id="settings-overlay" hidden>
+      <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
+        <div class="sheet-grip"></div><div class="sheet-title"><h3 id="settings-title">Be nearby. By choice.</h3><button class="icon-button" data-close="settings-overlay" aria-label="Close settings"><svg><use href="#close"/></svg></button></div>
+        <p>Make yourself available for a little while—even when Hearth isn't on screen.</p>
+        <label class="field-label" for="nickname">Your local handle</label><input id="nickname" value="willow" maxlength="24" autocomplete="off" spellcheck="false">
+        <p style="font-size:10px;margin-top:6px">Shared with nearby peers who ask. Not a verified identity.</p>
+        <span class="field-label">Stay nearby for</span>
+        <div class="duration-options" aria-label="Availability duration"><button class="duration-option" data-minutes="15" aria-pressed="false">15 min</button><button class="duration-option" data-minutes="30" aria-pressed="true">30 min</button><button class="duration-option" data-minutes="60" aria-pressed="false">1 hour</button></div>
+        <label class="checkbox-row"><input id="nearby-alerts" type="checkbox" checked><span>Let me know when someone appears<small>Names hidden on the lock screen. Repeated sightings won't keep alerting you.</small></span></label>
+        <p class="sheet-note">Nearby mode uses Bluetooth while active. Anyone nearby may notice Hearth's signal or request your handle. An ongoing notification lets you stop it. No automatic start at boot.</p>
+        <button class="primary" id="save-settings">Start nearby mode<svg><use href="#waves"/></svg></button>
+      </section>
+    </div>
+    <div class="sheet-overlay" id="privacy-overlay" hidden><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="privacy-title" tabindex="-1"><div class="sheet-grip"></div><div class="sheet-title"><h3 id="privacy-title">Close by. Not online.</h3><button class="icon-button" data-close="privacy-overlay" aria-label="Close privacy explanation"><svg><use href="#close"/></svg></button></div><p><strong>No accounts. No server.</strong><br>Discovery and conversations happen over Bluetooth. Your handle lives on your phone, not in an online directory.</p><p><strong>Being nearby isn't being verified.</strong><br>Signals and names can be imitated. Accept only requests you expect and compare every security-code group in person.</p><p><strong>A conversation, not a record.</strong><br>Chats stay in memory. Leaving a chat or locking the phone ends the session. Screenshots and backups remain disabled, but the other person can still photograph or copy what you send.</p><p><strong>Available only when you choose.</strong><br>Background Nearby mode is opt-in and timed. It doesn't keep a conversation running in the background.</p><p class="sheet-note">This is a visual proposal, not an audited security product. The post-quantum protocol upgrade is separate and is not implemented by this mockup.</p><button class="primary" data-close="privacy-overlay">Got it</button></section></div>
+  </div>
+  <p class="caption"><strong>Try it:</strong> toggle availability, open settings, or select a peer. No printers, MAC-address wall, or always-on discovery.</p>
+</section>
+<section class="scene" data-scene="request">
+  <div class="scene-heading"><span class="scene-number">02</span>A thoughtful introduction</div>
+  <div class="phone" id="request-phone">
+    <div class="statusbar"><span>10:24</span><span class="status-icons"><svg><use href="#signal"/></svg><svg><use href="#battery"/></svg></span></div>
+    <div class="screen">
+      <div class="stage-top"><button class="icon-button" data-go="nearby" aria-label="Back to nearby"><svg><use href="#back"/></svg></button>Chat request</div>
+      <div class="request-center"><div class="request-illustration"><div class="avatar" id="request-avatar">N</div></div><h2 id="request-heading">Someone's here.</h2><p id="request-copy">Nora would like a moment with you.<br>Start with a hello, then verify together.</p></div>
+      <div class="person-tag"><svg><use href="#waves"/></svg><div><strong id="request-person">Nora · @nora</strong><small>Nearby Hearth peer · identity not verified</small></div></div>
+      <div class="info-panel"><svg><use href="#shield"/></svg><p>Accept only if you're expecting this person. You'll compare a security code in person before either of you can send a message.</p></div>
+      <div class="actions"><button class="primary" id="accept-request"><svg><use href="#check"/></svg><span id="request-action-label">Accept request</span></button><button class="secondary" id="decline-request">Not now</button></div>
+    </div>
+    <div class="navbar"><span></span></div>
+  </div>
+  <p class="caption"><strong>Consent stays explicit.</strong> A friendly invitation, without treating a handle or an advertisement as proof of identity.</p>
+</section>
+<section class="scene" data-scene="verify">
+  <div class="scene-heading"><span class="scene-number">03</span>Trust, without the clutter</div>
+  <div class="phone" id="verify-phone">
+    <div class="statusbar"><span>10:24</span><span class="status-icons"><svg><use href="#signal"/></svg><svg><use href="#battery"/></svg></span></div>
+    <div class="screen">
+      <div class="stage-top"><button class="icon-button" id="cancel-verification" aria-label="Cancel verification"><svg><use href="#back"/></svg></button>Verify connection</div>
+      <div class="security-illustration"><svg><use href="#shield"/></svg></div>
+      <h2 class="verification-heading">Same code.<br>Same conversation.</h2>
+      <p class="verification-copy">With <strong id="verify-person">Nora</strong> beside you, compare <strong>all eight groups</strong> on both phones. Every group must match.</p>
+      <div class="code-card"><div class="code-label"><svg><use href="#lock"/></svg>Your connection's security code</div><div class="code-grid"><span>8F2A</span><span>41D7</span><span>C906</span><span>7BE3</span><span>A1F0</span><span>5D28</span><span>93BC</span><span>E674</span></div><p>A fresh code for every connection.</p></div>
+      <div class="verification-reminder"><svg><use href="#info"/></svg><span>Don't approve a different code—or one sent only through the connection you're checking.</span></div>
+      <div class="approval-state" id="approval-state" role="status" hidden>You approved · waiting for the other person.<br>Messaging is still locked.</div>
+      <div class="actions"><button class="primary" id="approve-code"><svg><use href="#check"/></svg><span id="approve-label">All eight groups match</span></button><button class="secondary danger" id="reject-code">Codes don't match · stop</button></div>
+    </div>
+    <div class="navbar"><span></span></div>
+  </div>
+  <p class="caption"><strong>All 128 bits stay visible.</strong> No shortened PIN. No composer until both people approve. The displayed code is an example.</p>
+  <button class="simulation" id="simulate-approval" hidden>Mockup control: simulate the other person's approval →</button>
+</section>
+<section class="scene" data-scene="chat">
+  <div class="scene-heading"><span class="scene-number">04</span>A softer place to talk</div>
+  <div class="phone" id="chat-phone">
+    <div class="statusbar"><span>10:24</span><span class="status-icons"><svg><use href="#signal"/></svg><svg><use href="#battery"/></svg></span></div>
+    <div class="screen chat-screen">
+      <div class="chat-header"><button class="icon-button" id="chat-back" aria-label="End conversation and go back"><svg><use href="#back"/></svg></button><span class="avatar" id="chat-avatar">N</span><div class="chat-person"><strong id="chat-person">Nora</strong><span class="verified-label"><svg><use href="#shield"/></svg>Verified · direct Bluetooth</span></div><button class="icon-button" id="chat-end" aria-label="End conversation"><svg><use href="#close"/></svg></button></div>
+      <div class="chat-history" id="chat-history" role="log" aria-label="Example conversation">
+        <div class="session-note"><strong><svg><use href="#lock"/></svg>Just between you two.</strong><p>Messages disappear when this session ends.<br>Leaving the chat or locking your phone ends it.</p></div>
+        <div class="date-divider">TODAY · 10:24</div>
+        <div class="bubble-row"><div class="bubble">Made it to the market?</div><span class="receipt">10:24</span></div>
+        <div class="bubble-row mine"><div class="bubble">Just got here. Coffee first? ☕</div><span class="receipt"><svg><use href="#checks"/></svg>Delivered · 10:24</span></div>
+        <div class="bubble-row"><div class="bubble">Absolutely. The little place on the corner?</div><span class="receipt">10:25</span></div>
+        <div class="bubble-row mine"><div class="bubble">Meet you there in five.</div><span class="receipt"><svg><use href="#checks"/></svg>Delivered · 10:25</span></div>
+      </div>
+      <div class="composer-wrap"><form class="composer" id="message-form"><textarea id="message-input" rows="1" placeholder="Say something…" aria-label="Message" maxlength="4096" autocomplete="off" spellcheck="false"></textarea><button class="send-button" type="submit" aria-label="Send example message"><svg><use href="#send"/></svg></button></form><div class="composer-footnote">No saved history. Just this moment.</div></div>
+    </div>
+    <div class="navbar"><span></span></div>
+    <div class="sheet-overlay" id="end-overlay" hidden><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="end-title" tabindex="-1"><div class="sheet-grip"></div><h3 id="end-title">Leave this moment?</h3><p>End the conversation and clear its messages. Nothing is saved in Hearth's chat history.</p><button class="primary" id="confirm-end">End & clear</button><button class="secondary" data-close="end-overlay" style="margin-top:10px">Keep chatting</button></section></div>
+  </div>
+  <p class="caption"><strong>Try sending a sample message.</strong> Softer bubbles, a compact verified header, quiet receipts, and a comfortable composer.</p>
+</section>
+</div>
+<section class="notification-section" aria-label="Background nearby mode notification concepts">
+  <div class="notification-intro"><span class="eyebrow">WHEN YOU STEP AWAY</span><h2>Available, not always on.</h2><p>Nearby mode can continue while you use another app. A timed, user-started Android service keeps it visible and easy to stop. Active chats remain foreground-only.</p></div>
+  <div><span class="handle">Ongoing Android notification</span><div class="notification"><div class="notification-app"><svg><use href="#hearth"/></svg>Hearth · Nearby mode</div><strong id="notification-title">You're available nearby</strong><p id="notification-detail">Looking for Hearth peers · 24 min left</p><div class="notification-actions"><button id="notification-open">Open Hearth</button><button id="notification-stop">Stop nearby</button></div></div><div class="notification-caption">No boot startup. No scanning after you stop.</div></div>
+  <div><span class="handle">Optional arrival alert · lock-screen preview</span><div class="notification"><div class="notification-app"><svg><use href="#bell"/></svg>Hearth · now</div><strong>A Hearth user is nearby</strong><p>Open Hearth to see who's available.</p><div class="notification-actions"><button id="notification-view">View nearby</button></div></div><div class="notification-caption" id="arrival-caption">Handle hidden on the lock screen. Alerts are rate-limited.</div></div>
+</section>
+<footer class="footnote"><p><strong>Visual proposal only.</strong> All peers, messages, codes, timers and notifications are simulated. No network requests, Bluetooth access, analytics, or persistent browser storage. This mockup does not add post-quantum encryption or change Android security protections.</p><p>Hearth · Design direction 01<br>Warm, calm, deliberately small.</p></footer>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const state = { nearby: true, minutes: 30, handle: 'willow', peer: 'Nora', peerHandle: 'nora', approved: false, outgoing: false, verified: true };
+let toastTimer;
+let returnFocus;
+function showView(view, moveFocus = false) {
+  document.body.classList.toggle('focus-mode', view !== 'all');
+  document.querySelectorAll('[data-view]').forEach(button => {
+    const selected = button.dataset.view === view;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  document.querySelectorAll('[data-scene]').forEach(scene => scene.classList.toggle('selected', scene.dataset.scene === view));
+  if (moveFocus && view !== 'all') {
+    const target = document.querySelector(`[data-scene="${view}"]`);
+    target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    target.querySelector('button')?.focus({ preventScroll: true });
+  }
+}
+function renderNearby() {
+  $('nearby-toggle').setAttribute('aria-checked', String(state.nearby));
+  $('availability-title').textContent = state.nearby ? "You're nearby." : 'Go nearby';
+  const remaining = state.minutes === 30 ? 24 : state.minutes;
+  $('availability-detail').textContent = state.nearby ? `Visible as @${state.handle} · ${remaining} min left` : 'Find each other when you choose.';
+  $('open-duration').textContent = `Nearby for ${state.minutes === 60 ? '1 hour' : state.minutes + ' minutes'} · change`;
+  $('peer-list').hidden = !state.nearby;
+  $('idle-state').hidden = state.nearby;
+  $('peer-count').textContent = state.nearby ? '· 2' : '';
+  $('search-state').hidden = !state.nearby;
+  $('notification-title').textContent = state.nearby ? "You're available nearby" : 'Nearby mode is off';
+  $('notification-detail').textContent = state.nearby ? `Looking for Hearth peers · ${remaining} min left` : 'No advertising or scanning. Preview only.';
+  $('notification-stop').disabled = !state.nearby;
+  $('arrival-caption').textContent = $('nearby-alerts').checked ? 'Handle hidden on the lock screen. Alerts are rate-limited.' : 'Arrival alerts disabled. This card is an appearance preview only.';
+}
+function openSheet(id) {
+  closeSheets();
+  returnFocus = document.activeElement;
+  $(id).hidden = false;
+  $(id).querySelector('[role="dialog"]').focus();
+}
+function closeSheets() {
+  document.querySelectorAll('.sheet-overlay').forEach(overlay => overlay.hidden = true);
+  if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
+  returnFocus = null;
+}
+function toast(phone, message) {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  clearTimeout(toastTimer);
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = message;
+  $(phone).append(t);
+  toastTimer = setTimeout(() => t.remove(), 3500);
+}
+function renderPeer() {
+  $('request-avatar').textContent = state.peer[0];
+  $('request-person').textContent = `${state.peer} · @${state.peerHandle}`;
+  $('request-heading').textContent = state.outgoing ? `Say hello to ${state.peer}.` : "Someone's here.";
+  $('request-copy').textContent = state.outgoing ? "Ask for a moment together. They'll choose whether to accept." : `${state.peer} would like a moment with you. Start with a hello, then verify together.`;
+  $('request-action-label').textContent = state.outgoing ? 'Request a chat' : 'Accept request';
+  $('verify-person').textContent = state.peer;
+  $('chat-person').textContent = state.peer;
+  $('chat-avatar').textContent = state.peer[0];
+}
+function resetApproval() {
+  state.approved = false;
+  $('approval-state').hidden = true;
+  $('approve-code').disabled = false;
+  $('approve-label').textContent = 'All eight groups match';
+  $('simulate-approval').hidden = true;
+}
+function endSession(reason) {
+  closeSheets(); resetApproval();
+  state.verified = false;
+  $('message-input').value = '';
+  $('chat-history').replaceChildren();
+  const notice = document.createElement('div'); notice.className = 'empty-state';
+  const title = document.createElement('strong'); title.textContent = 'This moment has ended.';
+  notice.append(title, document.createTextNode('Messages cleared. Reconnect and verify to start again.'));
+  $('chat-history').append(notice);
+  $('message-input').disabled = true;
+  document.querySelector('.send-button').disabled = true;
+  showView('nearby', true);
+  toast('nearby-phone', reason);
+}
+document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.view)));
+document.querySelectorAll('[data-go]').forEach(button => button.addEventListener('click', () => showView(button.dataset.go, true)));
+$('theme-toggle').addEventListener('click', () => {
+  const dark = document.body.classList.toggle('dark');
+  $('theme-toggle').setAttribute('aria-pressed', String(dark));
+  $('theme-toggle').setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+  $('theme-label').textContent = dark ? 'Light preview' : 'Dark preview';
+});
+$('reset-preview').addEventListener('click', () => location.reload());
+$('nearby-toggle').addEventListener('click', () => {
+  if (!state.nearby) { openSheet('settings-overlay'); return; }
+  state.nearby = false; renderNearby();
+});
+['open-settings', 'open-duration'].forEach(id => $(id).addEventListener('click', () => openSheet('settings-overlay')));
+$('open-privacy').addEventListener('click', () => openSheet('privacy-overlay'));
+document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', closeSheets));
+document.querySelectorAll('.sheet-overlay').forEach(overlay => overlay.addEventListener('click', event => { if (event.target === overlay) closeSheets(); }));
+document.addEventListener('keydown', event => {
+  const open = [...document.querySelectorAll('.sheet-overlay')].find(overlay => !overlay.hidden);
+  if (!open) return;
+  if (event.key === 'Escape') { event.preventDefault(); closeSheets(); }
+  if (event.key === 'Tab') {
+    const items = [...open.querySelectorAll('button, input, textarea, [tabindex="0"]')].filter(el => !el.disabled && !el.hidden);
+    const first = items[0], last = items[items.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement.getAttribute('role') === 'dialog')) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && (document.activeElement === last || document.activeElement.getAttribute('role') === 'dialog')) { event.preventDefault(); first.focus(); }
+  }
+});
+document.querySelectorAll('[data-minutes]').forEach(button => button.addEventListener('click', () => {
+  state.minutes = Number(button.dataset.minutes);
+  document.querySelectorAll('[data-minutes]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+}));
+$('save-settings').addEventListener('click', () => {
+  const handle = $('nickname').value.replace(/^@/, '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 24);
+  if (!handle) { $('nickname').focus(); return; }
+  state.handle = handle; state.nearby = true; renderNearby(); closeSheets();
+  toast('nearby-phone', 'Nearby mode started · mockup only');
+});
+document.querySelectorAll('[data-peer]').forEach(button => button.addEventListener('click', () => {
+  state.peer = button.dataset.peer; state.peerHandle = button.dataset.handle; state.outgoing = true;
+  renderPeer(); resetApproval(); showView('request', true);
+}));
+$('accept-request').addEventListener('click', () => {
+  resetApproval(); showView('verify', true);
+  if (state.outgoing) toast('verify-phone', 'Preview: peer accepted; handshake completed.');
+});
+$('decline-request').addEventListener('click', () => { showView('nearby', true); toast('nearby-phone', 'Request declined. No connection was made.'); });
+$('approve-code').addEventListener('click', () => {
+  state.approved = true; $('approval-state').hidden = false;
+  $('approve-code').disabled = true; $('approve-label').textContent = 'Approved by you';
+  $('simulate-approval').hidden = false;
+});
+$('simulate-approval').addEventListener('click', () => {
+  if (!state.approved) return;
+  state.verified = true;
+  if ($('message-input').disabled) {
+    $('chat-history').replaceChildren();
+    const note = document.createElement('div'); note.className = 'session-note';
+    const title = document.createElement('strong'); title.textContent = 'A fresh, verified conversation.';
+    const detail = document.createElement('p'); detail.textContent = 'Leaving the chat or locking your phone ends it.';
+    note.append(title, detail); $('chat-history').append(note);
+  }
+  $('message-input').disabled = false; document.querySelector('.send-button').disabled = false;
+  showView('chat', true);
+  toast('chat-phone', 'Preview: both people approved. Chat unlocked.');
+});
+$('reject-code').addEventListener('click', () => endSession('Codes did not match. Connection stopped.'));
+$('cancel-verification').addEventListener('click', () => endSession('Verification canceled. Connection stopped.'));
+['chat-end', 'chat-back'].forEach(id => $(id).addEventListener('click', () => openSheet('end-overlay')));
+$('confirm-end').addEventListener('click', () => endSession('Conversation ended. Messages cleared.'));
+$('message-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const value = $('message-input').value;
+  if (!state.verified || !value.trim()) return;
+  if (new TextEncoder().encode(value).length > 4096) { toast('chat-phone', 'Maximum 4,096 UTF-8 bytes per message.'); return; }
+  const row = document.createElement('div'); row.className = 'bubble-row mine';
+  const bubble = document.createElement('div'); bubble.className = 'bubble'; bubble.textContent = value;
+  const receipt = document.createElement('span'); receipt.className = 'receipt'; receipt.textContent = 'Delivered · Now';
+  row.append(bubble, receipt); $('chat-history').append(row);
+  $('message-input').value = ''; $('message-input').style.height = '30px';
+  $('chat-history').scrollTop = $('chat-history').scrollHeight; $('message-input').focus();
+});
+$('message-input').addEventListener('input', () => {
+  $('message-input').style.height = '30px';
+  $('message-input').style.height = Math.min(76, $('message-input').scrollHeight) + 'px';
+});
+$('notification-stop').addEventListener('click', () => { state.nearby = false; renderNearby(); showView('nearby', true); toast('nearby-phone', 'Nearby mode stopped.'); });
+['notification-open', 'notification-view'].forEach(id => $(id).addEventListener('click', () => showView('nearby', true)));
+if (new URLSearchParams(location.search).get('theme') === 'dark') $('theme-toggle').click();
+renderNearby();
+</script>
+</body>
+</html>

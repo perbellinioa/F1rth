@@ -1,0 +1,32 @@
+# Gradle & Android build outputs
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+
+# Private signing keys, credentials & local release artifacts
+.signing/
+signing.properties
+dist/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Local review workspaces, raw LLM event/session logs, archives & snapshots
+security-review/snapshot/
+security-review/evidence/
+security-review/fix-evidence/
+security-review/*.zip
+security-review/0.3.0/gemini-carbon/
+security-review/0.3.0/alternate-models/*/sessions/
+security-review/0.3.0/alternate-models/*/events.jsonl
+security-review/0.3.0/alternate-models/*/SOURCE-BUNDLE.txt
+security-review/0.3.0/alternate-models/*/stderr.txt
+security-review/0.3.0/alternate-models/*/launcher.log
+security-review/0.3.0/alternate-models/*/pid.txt
+security-review/0.3.0/alternate-models/*/exit-code.txt
+security-review/0.3.0/alternate-models/*/RUN.json
+security-review/0.3.0/alternate-models/monitor*
+security-review/0.3.0/alternate-models/MONITOR.md

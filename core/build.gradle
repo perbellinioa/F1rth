@@ -1,0 +1,19 @@
+plugins { id 'java-library' }
+java { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
+dependencies {
+    api files('../third_party/bcprov/bcprov-jdk18on-1.87.jar')
+    testImplementation 'junit:junit:4.13.2'
+    // Upstream test harness uses the Java 8 JAXB hex parser (tests only).
+    testImplementation 'javax.xml.bind:jaxb-api:2.3.1'
+}
+test { testLogging { events 'passed', 'failed', 'skipped' } }
+// Pin the vendored runtime library; never quietly build against different crypto bytes.
+tasks.register('verifyPqLibrary') {
+    doLast {
+        def jar = rootProject.file('third_party/bcprov/bcprov-jdk18on-1.87.jar')
+        def hash = java.security.MessageDigest.getInstance('SHA-256').digest(jar.bytes).encodeHex().toString()
+        if (hash != '12d2d3dd82a9ec15e92ec7c7943ee64f6097c6dc12c07e984f1693b77565b9aa')
+            throw new GradleException('Bouncy Castle library checksum mismatch')
+    }
+}
+compileJava.dependsOn verifyPqLibrary

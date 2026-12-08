@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export JAVA_HOME="${JAVA_HOME:-$HOME/.local/share/android-dev/jdk-17.0.21+9}"
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/.local/share/android-dev/sdk}"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+[[ -x "$JAVA_HOME/bin/java" ]] || { echo 'Set JAVA_HOME to a JDK 17 installation.' >&2; exit 1; }
+python3 -m unittest discover -s scripts -p 'test_*.py'
+./gradlew :core:test :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease --console=plain
+[[ -f app/build/outputs/apk/release/app-release.apk ]] || { echo 'Release signing not configured: see README.md.' >&2; exit 1; }
+mkdir -p dist
+VERSION="$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/release/output-metadata.json"))["elements"][0]["versionName"])')"
+APK="dist/F1rth-$VERSION.apk"
+cp app/build/outputs/apk/release/app-release.apk "$APK"
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" > "dist/signing-certificate-$VERSION.txt"
+python3 scripts/package_source.py "$VERSION"
+(cd dist && sha256sum "F1rth-$VERSION.apk" "F1rth-source-$VERSION.zip" > "SHA256SUMS-$VERSION")
+printf '\nInstallable release: %s/%s\n' "$PWD" "$APK"

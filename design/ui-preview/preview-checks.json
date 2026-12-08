@@ -1,0 +1,19 @@
+{
+  "result": "PASS",
+  "checkedAt": "2026-12-06T11:22:55.829Z",
+  "checks": [
+    "Desktop/mobile layout without horizontal overflow",
+    "Eight verification groups",
+    "Light/dark theme",
+    "Nearby stop/start and settings",
+    "Handle and duration editing",
+    "Outgoing request navigation",
+    "Local approval waits for simulated remote approval",
+    "Sample send and safe text rendering",
+    "End clears mock messages and disables composer",
+    "Notification stop control",
+    "No JavaScript exceptions",
+    "No external network requests"
+  ],
+  "scope": "HTML concept only; not Android, Bluetooth, cryptographic, or accessibility acceptance testing."
+}

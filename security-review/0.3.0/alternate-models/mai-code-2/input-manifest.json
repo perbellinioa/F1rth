@@ -1,0 +1,323 @@
+{
+  "app_version": "0.3.0",
+  "review_model": "mai-code-2",
+  "provider": "github-copilot",
+  "bundle_bytes": 434068,
+  "bundle_sha256": "aa8daab5ac61a0dad01053420c7962502691132273c0fc22061d7ec892295059",
+  "included_files": [
+    {
+      "path": "README.md",
+      "bytes": 8813,
+      "sha256": "b2450992026e683d798369189989d3bb9b79e79d568d4dde474789269f25a91f",
+      "lines": 102
+    },
+    {
+      "path": "SECURITY.md",
+      "bytes": 14658,
+      "sha256": "3426a344d7a604691e66d2540d6304d6b170215ec3432201add563cb7f8c9772",
+      "lines": 86
+    },
+    {
+      "path": "TESTING.md",
+      "bytes": 10614,
+      "sha256": "ff424f1794647ba0a3e30da5c5a8d7026451076d1341b26c8670d90349443465",
+      "lines": 124
+    },
+    {
+      "path": "app/build.gradle",
+      "bytes": 1335,
+      "sha256": "0271e3a7d13cc0ce149b261debfa0bc4be902b4f018e0c62f72259608bc6361e",
+      "lines": 32
+    },
+    {
+      "path": "core/build.gradle",
+      "bytes": 991,
+      "sha256": "0e59da4ed165acc2f5288f4dcc2498c5ce1093f878a2f4796f221e6828fa4f6b",
+      "lines": 19
+    },
+    {
+      "path": "app/src/main/AndroidManifest.xml",
+      "bytes": 2244,
+      "sha256": "6a49357fbedb67ee255e0a711e907bf23416dd4f9f4b8d78b4dfcb9d67dbc0c1",
+      "lines": 23
+    },
+    {
+      "path": "dist/validation-summary-0.3.0.json",
+      "bytes": 1211,
+      "sha256": "a4e1b465b75134d907ea7dce150cd84b50dc6724381faf8cfcc5991a81262e0a",
+      "lines": 34
+    },
+    {
+      "path": "dist/manifest-audit-0.3.0.txt",
+      "bytes": 2651,
+      "sha256": "1b91fe753a3f6febcb4f18d5d9ca86cb787de4c50aa5cb2e9d1f02ded8478b9f",
+      "lines": 46
+    },
+    {
+      "path": "third_party/README.md",
+      "bytes": 3141,
+      "sha256": "d6a3b09a95165ff72ebc7f3f4d915f5bfabc8639b24c6c829c18b1be25a6229f",
+      "lines": 37
+    },
+    {
+      "path": "app/src/main/java/house/hearth/BluetoothLink.java",
+      "bytes": 9706,
+      "sha256": "2700c33cef5e40726068987806e567297cfe73125a48863261bcd0d58ba94d66",
+      "lines": 174
+    },
+    {
+      "path": "app/src/main/java/house/hearth/HearthUi.java",
+      "bytes": 3779,
+      "sha256": "04d9ffc6ff4e8df247dea5fad097f05c88ff4b559f148ff8b31becd24d2ca76f",
+      "lines": 48
+    },
+    {
+      "path": "app/src/main/java/house/hearth/IdentityStore.java",
+      "bytes": 7532,
+      "sha256": "2809b05c6c6a1068892b19ab5aae49ce6811fe4ed69d6535a1e2bd8d64338973",
+      "lines": 119
+    },
+    {
+      "path": "app/src/main/java/house/hearth/MainActivity.java",
+      "bytes": 37564,
+      "sha256": "c9f8ac2328827a7e066831cc34b5fd0b975292b94581d5cc877ddd97cfbd720b",
+      "lines": 367
+    },
+    {
+      "path": "app/src/main/java/house/hearth/NearbyRadio.java",
+      "bytes": 36183,
+      "sha256": "e77f7ecd2bf77b71d38edc0ec17f7bb993dfe5ad36affa840b2f65b98998cdb1",
+      "lines": 517
+    },
+    {
+      "path": "app/src/main/java/house/hearth/NearbyService.java",
+      "bytes": 13676,
+      "sha256": "a259851a32c2a871870c4c4bd70110dd432e137802eec171f39382048ae0ee66",
+      "lines": 198
+    },
+    {
+      "path": "app/src/main/java/house/hearth/SecureUi.java",
+      "bytes": 5689,
+      "sha256": "dce4a00860a13fa906f09e926d4aeab957f46f9d93817c43c88c7d546fb1a656",
+      "lines": 87
+    },
+    {
+      "path": "app/src/main/res/drawable/ic_hearth.xml",
+      "bytes": 596,
+      "sha256": "e15c7d112a5d20ed673b7f44ec43183b69e175733a9111df71f2817018711320",
+      "lines": 5
+    },
+    {
+      "path": "app/src/main/res/drawable/ic_notification.xml",
+      "bytes": 417,
+      "sha256": "8c4e90e5f12f93c7fa236dbe39991743990e31f5cb9bcee73311bfa375d2bf38",
+      "lines": 3
+    },
+    {
+      "path": "app/src/main/res/values/ids.xml",
+      "bytes": 112,
+      "sha256": "69d0b3c22263db9939416bc0ae88037b87cf244b5882216b434124d473438a08",
+      "lines": 4
+    },
+    {
+      "path": "app/src/main/res/values/styles.xml",
+      "bytes": 1054,
+      "sha256": "bb2bfd8b339493ca86760c43381a91eb611e46b5341d41273d278512e1ee17e8",
+      "lines": 20
+    },
+    {
+      "path": "app/src/main/res/xml/data_extraction_rules.xml",
+      "bytes": 560,
+      "sha256": "8be827692b21716f2b24280ccf1970ed9bb9768bc8fd7b59ab30c7e4a37ef489",
+      "lines": 8
+    },
+    {
+      "path": "core/src/main/java/house/hearth/core/Identity.java",
+      "bytes": 2975,
+      "sha256": "ce2ad7714cf25ea640dc5c2b386be9b0feb11fc4d8777d0523f730835425197e",
+      "lines": 56
+    },
+    {
+      "path": "core/src/main/java/house/hearth/core/PqIdentity.java",
+      "bytes": 4697,
+      "sha256": "2bba5d048bd98c9c819d7f5db97ff108aea9c1924290c0845a19f81f68769454",
+      "lines": 72
+    },
+    {
+      "path": "core/src/main/java/house/hearth/core/PqKem.java",
+      "bytes": 4056,
+      "sha256": "1b80f64579f315d2f0990cadadf5d1d063a3e3a7183b691e941bf035de554127",
+      "lines": 63
+    },
+    {
+      "path": "core/src/main/java/house/hearth/core/SecureChannel.java",
+      "bytes": 11973,
+      "sha256": "7151b7122b87132ce2a6aea5c59bb7617c80bd9f379478528833b5730865dc63",
+      "lines": 175
+    },
+    {
+      "path": "core/src/main/java/house/hearth/core/TrustPolicy.java",
+      "bytes": 1514,
+      "sha256": "d10b6eb6f961cd05587a343aa23ab1af8fd33e6b1d004a0eadf853c3c674b93a",
+      "lines": 34
+    },
+    {
+      "path": "core/src/test/java/house/hearth/core/IdentityTrustTest.java",
+      "bytes": 9013,
+      "sha256": "4b355803890e877548f4aff7079fde426723dcd8c995534e66bfdc48a2e8cfad",
+      "lines": 128
+    },
+    {
+      "path": "core/src/test/java/house/hearth/core/PqProtocolTest.java",
+      "bytes": 11085,
+      "sha256": "927dfe424667cfc694be1a173e6afcbf565d6dc8812483e9935911afa3b83ac5",
+      "lines": 145
+    },
+    {
+      "path": "core/src/test/java/house/hearth/core/SecureChannelTest.java",
+      "bytes": 8316,
+      "sha256": "1c0e40bae63983d414dddc2f89f64196a466c753c1f1f1b7247be31280777761",
+      "lines": 156
+    },
+    {
+      "path": "core/src/main/java/com/southernstorm/noise/protocol/HandshakeState.java",
+      "bytes": 41565,
+      "sha256": "981af376559f3a451afba1d98de96a551ad472ad0621b10c8dd98a207fe380ae",
+      "lines": 1260
+    },
+    {
+      "path": "core/src/main/java/com/southernstorm/noise/protocol/SymmetricState.java",
+      "bytes": 16433,
+      "sha256": "6bac7f23cce5bdcc2a0666925447e4ceeae9f7e9e29ea671656fd0eb4e7d7791",
+      "lines": 484
+    },
+    {
+      "path": "core/src/main/java/com/southernstorm/noise/protocol/Pattern.java",
+      "bytes": 16160,
+      "sha256": "b72bd4985e6a87a94d9699127894b7d94d381c5d4637d357e03539add32cbc0f",
+      "lines": 835
+    },
+    {
+      "path": "core/src/main/java/com/southernstorm/noise/protocol/Noise.java",
+      "bytes": 8040,
+      "sha256": "4ee20d7a6d96802d8792567e7ac2d6a775a9d472c4621f6b9bc2443298b0db88",
+      "lines": 237
+    },
+    {
+      "path": "core/src/main/java/com/southernstorm/noise/protocol/DHState.java",
+      "bytes": 4700,
+      "sha256": "9b84780dfd79df4a0881ef6074d344dff487b85556e90a70a2e707acbe3b21ca",
+      "lines": 156
+    },
+    {
+      "path": "core/src/main/java/com/southernstorm/noise/protocol/Curve25519DHState.java",
+      "bytes": 3952,
+      "sha256": "957417ca00e4419d1020b44805296a807f20a0cb19fd507bf2f6b0eb8880dde5",
+      "lines": 156
+    },
+    {
+      "path": "core/src/main/java/com/southernstorm/noise/protocol/ChaChaPolyCipherState.java",
+      "bytes": 9324,
+      "sha256": "7ba1f4ef8c74c8c2ff0af1e1a6a391d3ce90caf41655c29b48551ae15d0401b4",
+      "lines": 290
+    },
+    {
+      "path": "core/src/main/java/com/southernstorm/noise/protocol/CipherState.java",
+      "bytes": 6212,
+      "sha256": "4eeccbdb6c02d2878123a32e06ebe82c0e6faeeb7ddbf007479d22779e6ddb2a",
+      "lines": 162
+    },
+    {
+      "path": "core/src/main/java/com/southernstorm/noise/protocol/CipherStatePair.java",
+      "bytes": 2861,
+      "sha256": "d12d9bca3323ec68f6191e9b37c51704fca38b107d35fb72dd7082e195ffc4e1",
+      "lines": 106
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/pqc/crypto/xwing/XWingKEMExtractor.java",
+      "bytes": 2035,
+      "sha256": "4474f98a48e83cde4122959efade68d49b942d0ab7fc2efc198474ace308f394",
+      "lines": 54
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/pqc/crypto/xwing/XWingKEMGenerator.java",
+      "bytes": 4060,
+      "sha256": "e36aedd7eaaebcd64f1d5eb0fd7f56b3c4103f919ffb5f522b7fdd992e49f620",
+      "lines": 97
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/pqc/crypto/xwing/XWingKeyGenerationParameters.java",
+      "bytes": 320,
+      "sha256": "1e07f2e5f0829dfcf5dfe8495b4c998a9016e127f339d8b267788050bf6b8e85",
+      "lines": 14
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/pqc/crypto/xwing/XWingKeyPairGenerator.java",
+      "bytes": 3725,
+      "sha256": "531c1429f94abee5199efcfad2e2f55beaca758e35416b76017bec2b5933208d",
+      "lines": 88
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/pqc/crypto/xwing/XWingKeyParameters.java",
+      "bytes": 267,
+      "sha256": "9cdceb6b5ab228a54ef4966ee2c17fed8fe7befa267080e365468fed3668c4f8",
+      "lines": 13
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/pqc/crypto/xwing/XWingPrivateKeyParameters.java",
+      "bytes": 2604,
+      "sha256": "db0a29c3d6f84d5b278216c8051f3cb5590560d9e9cd3d686a2d30e972d679b5",
+      "lines": 82
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/pqc/crypto/xwing/XWingPublicKeyParameters.java",
+      "bytes": 1861,
+      "sha256": "104fe4d04de2ccd4c3a09154346b9716de1d98baad0db024192e7761c4658006",
+      "lines": 54
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/pqc/crypto/xwing/package-info.java",
+      "bytes": 175,
+      "sha256": "cbe880254ac54b27c2052b607fee0e21bf3ac6c437b1f434db97a07403d8b97e",
+      "lines": 5
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/crypto/params/MLDSAPrivateKeyParameters.java",
+      "bytes": 9699,
+      "sha256": "c4ef8b248aaf24111c17604b5ecab695371895d4a1701492637587d7fba85a66",
+      "lines": 316
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/crypto/params/MLDSAPublicKeyParameters.java",
+      "bytes": 1982,
+      "sha256": "526a235ff9ab70237f76ce88b1d7d0b8535c188797b513ff20e744c52ea53037",
+      "lines": 71
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/crypto/signers/MLDSASigner.java",
+      "bytes": 7982,
+      "sha256": "cc98efc52cb945758e55801eb0d67da865b701b130d4e9a4fab43df0aa2577b6",
+      "lines": 257
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/crypto/params/MLKEMPublicKeyParameters.java",
+      "bytes": 1990,
+      "sha256": "a952c55333e5c9a2161c9be2405fe4a4deee045212d0b2370c9b66bac3e25920",
+      "lines": 75
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/crypto/kems/MLKEMGenerator.java",
+      "bytes": 2280,
+      "sha256": "c4da2b6f6df2fc7083491937ff80dede8c171f14bc3020beae8f2e8e599f1346",
+      "lines": 56
+    },
+    {
+      "path": "BC-1.87-source/org/bouncycastle/crypto/params/X25519PrivateKeyParameters.java",
+      "bytes": 2619,
+      "sha256": "4af71924407bc0d99a51fff3033a89ff0d9dec0b078a92ddc32576ed1f224d7b",
+      "lines": 97
+    }
+  ],
+  "excluded": "signing keys, passwords, auth/config files, phone data, parent sessions",
+  "scope_limit": "Source-only model review, selected upstream implementation files. No device tests by reviewer and no independent human audit."
+}
