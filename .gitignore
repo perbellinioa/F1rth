@@ -1,14 +1,33 @@
 # Gradle & Android build outputs
 .gradle/
+.kotlin/
 **/build/
 local.properties
 *.iml
 .idea/
+*.apk
+*.aab
+*.hprof
 
 # Private signing keys, credentials & local release artifacts
 .signing/
 signing.properties
 dist/
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+
+# OS, editor & tooling noise
+.DS_Store
+*.swp
+*.swo
+*.log
+node_modules/
 
 # Python caches
 __pycache__/

@@ -39,7 +39,7 @@ public final class SecureChannel implements AutoCloseable {
             byte[] prologue = ByteBuffer.allocate(label.length+1+kem.transcript.length).put(label).put((byte)0).put(kem.transcript).array();
             hs.setPrologue(prologue,0,prologue.length);
             // Use the pinned library's NoisePSK extension exactly as implemented/tested upstream.
-            // This is not labelled a modern XXpsk3 protocol or an audited Hearth composition.
+            // This is not labelled a modern XXpsk3 protocol or an audited F1rth composition.
             hs.setPreSharedKey(kem.secret,0,32); Arrays.fill(kem.secret,(byte)0);
             byte[] xPrivate=own.classicalPrivate();
             try { hs.getLocalKeyPair().setPrivateKey(xPrivate,0); } finally { Arrays.fill(xPrivate,(byte)0); }

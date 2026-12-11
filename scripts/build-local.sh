@@ -7,7 +7,11 @@ export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 [[ -x "$JAVA_HOME/bin/java" ]] || { echo 'Set JAVA_HOME to a JDK 17 installation.' >&2; exit 1; }
 python3 -m unittest discover -s scripts -p 'test_*.py'
 ./gradlew :core:test :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease --console=plain
-[[ -f app/build/outputs/apk/release/app-release.apk ]] || { echo 'Release signing not configured: see README.md.' >&2; exit 1; }
+if [[ ! -f app/build/outputs/apk/release/app-release.apk ]]; then
+  printf '\nDebug build & checks succeeded: %s/app/build/outputs/apk/debug/app-debug.apk\n' "$PWD"
+  printf 'Signed release skipped (signing.properties not configured; see README.md).\n'
+  exit 0
+fi
 mkdir -p dist
 VERSION="$(python3 -c 'import json; print(json.load(open("app/build/outputs/apk/release/output-metadata.json"))["elements"][0]["versionName"])')"
 APK="dist/F1rth-$VERSION.apk"

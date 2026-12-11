@@ -19,7 +19,7 @@ This update keeps the approved warm UI/Nearby mode and adds:
 
 ### Install
 
-APK: **`dist/F1rth-0.3.1.apk`**. Source: `dist/F1rth-source-0.3.1.zip`. Hashes/certificate: `dist/SHA256SUMS-0.3.1`, `dist/signing-certificate-0.3.1.txt`.
+Build locally (see **Build / tests** below) or download a release APK from GitHub Releases (`dist/` is git-ignored and not committed to the repository). Once built locally, artifacts are written to `dist/F1rth-0.3.1.apk`, `dist/F1rth-source-0.3.1.zip`, `dist/SHA256SUMS-0.3.1`, and `dist/signing-certificate-0.3.1.txt`.
 
 ```sh
 adb -s PHONE_SERIAL install -r dist/F1rth-0.3.1.apk
@@ -78,7 +78,7 @@ Release signing is optional via the excluded local file:
 ```properties
 storeFile=.signing/your-keystore.p12
 storePassword=YOUR_PRIVATE_PASSWORD
-keyAlias=hearth
+keyAlias=f1rth
 keyPassword=YOUR_PRIVATE_PASSWORD
 ```
 

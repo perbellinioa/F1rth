@@ -1,13 +1,13 @@
-# Hearth — UI concept 01
+# UI concept 01 (historical pre-rebrand Hearth mockup)
 
-A clickable, offline visual proposal for approval before Android implementation.
+A clickable, offline visual proposal created under the project's original name (**Hearth**) for approval before Android implementation and before the rebrand to **F1rth**.
 
 ## Open the mockup
 
 Open `index.html` in a browser. No server, dependencies, or network connection required:
 
 ```sh
-xdg-open ~/Projects/Hearth/design/ui-preview/index.html
+xdg-open design/ui-preview/index.html
 ```
 
 Use **All screens** for the storyboard, or select a screen for a larger view. Use **Dark preview** to compare themes. **Reset** restores the initial example scenes.
