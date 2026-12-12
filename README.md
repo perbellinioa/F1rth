@@ -1,6 +1,16 @@
 # F1rth
 
+[![CI](https://github.com/perbellinioa/F1rth/actions/workflows/ci.yml/badge.svg)](https://github.com/perbellinioa/F1rth/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/perbellinioa/F1rth/actions/workflows/codeql.yml/badge.svg)](https://github.com/perbellinioa/F1rth/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/github/license/perbellinioa/F1rth?color=2C634C)](LICENSE)
+[![Last Commit](https://img.shields.io/github/last-commit/perbellinioa/F1rth?color=5e6b60)](https://github.com/perbellinioa/F1rth/commits/main)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20%28API%2026%E2%80%9335%29-2C634C)](app/build.gradle)
+[![Transport](https://img.shields.io/badge/Transport-BLE%20Direct%20%C2%B7%20No%20Internet-2C634C)](SECURITY.md)
+[![Crypto](https://img.shields.io/badge/Crypto-X--Wing%20%2B%20ML--DSA--65%20%28experimental%29-a2593c)](SECURITY.md)
+
 A small native Android messenger for **direct, one-to-one Bluetooth chats**. No accounts, Internet permission, backend, mesh, relaying, groups, analytics or runtime downloads.
+
+![F1rth screens: Nearby discovery, 8-group security-code verification, and verified hybrid-PQ Bluetooth chat](screenshots/overview.png)
 
 ## Current local build: 0.3.1 — review fixes, hybrid-PQ experimental
 
