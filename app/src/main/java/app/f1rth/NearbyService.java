@@ -88,8 +88,7 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
         expires = SystemClock.elapsedRealtime()+minutes*60000L;
         arrivalAlerts = intent.getBooleanExtra("alerts", true); active = true;
         try {
-            if (Build.VERSION.SDK_INT >= 29) startForeground(ONGOING, ongoing(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-            else startForeground(ONGOING, ongoing());
+            startForeground(ONGOING, ongoing(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
             if (store == null || radio == null) throw new IllegalStateException();
             if (wakeLock.isHeld()) wakeLock.release();
             wakeLock.acquire(minutes*60000L+1000); // Bounded, screen-off CPU lease; never acquired by opening the app.
@@ -194,7 +193,7 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
                 .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
                 .addAction(new Notification.Action.Builder(null, "Open F1rth", open()).build())
                 .addAction(new Notification.Action.Builder(null, "Stop nearby", stop).build());
-        if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         return builder.build();
     }
     @Override public void onDestroy() {

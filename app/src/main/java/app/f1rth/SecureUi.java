@@ -13,7 +13,7 @@ final class SecureUi {
     static void protect(Window window) {
         if (window == null) throw new IllegalArgumentException("Missing app window");
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true);
+        window.setHideOverlayWindows(true);
         Window.Callback callback = window.getCallback();
         if (callback == null) throw new IllegalStateException("Missing window callback");
         if (!(callback instanceof TouchGuard)) window.setCallback(new TouchGuard(callback));
@@ -28,9 +28,7 @@ final class SecureUi {
     }
 
     static boolean obscured(MotionEvent event) {
-        if ((event.getFlags() & MotionEvent.FLAG_WINDOW_IS_OBSCURED) != 0) return true;
-        return Build.VERSION.SDK_INT >= 29
-                && (event.getFlags() & MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0;
+        return (event.getFlags() & (MotionEvent.FLAG_WINDOW_IS_OBSCURED | MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)) != 0;
     }
 
     /** A Window-level guard also covers dialog buttons, not just the Activity underneath them. */
