@@ -4,7 +4,7 @@
 [![CodeQL](https://github.com/perbellinioa/F1rth/actions/workflows/codeql.yml/badge.svg)](https://github.com/perbellinioa/F1rth/actions/workflows/codeql.yml)
 [![License: GPLv3](https://img.shields.io/github/license/perbellinioa/F1rth?label=License&color=2C634C)](LICENSE)
 [![Last Commit](https://img.shields.io/github/last-commit/perbellinioa/F1rth?color=5e6b60)](https://github.com/perbellinioa/F1rth/commits/main)
-[![Android](https://img.shields.io/badge/Android-8.0%2B%20%28API%2026%E2%80%9335%29-2C634C)](app/build.gradle)
+[![Android](https://img.shields.io/badge/Android-12%2B%20%28API%2031%E2%80%9335%29-2C634C)](app/build.gradle)
 [![Transport](https://img.shields.io/badge/Transport-BLE%20Direct%20%C2%B7%20No%20Internet-2C634C)](SECURITY.md)
 [![Crypto](https://img.shields.io/badge/Crypto-X--Wing%20%2B%20ML--DSA--65%20%28experimental%29-a2593c)](SECURITY.md)
 
@@ -35,7 +35,7 @@ Build locally (see **Build / tests** below) or download a release APK from GitHu
 adb -s PHONE_SERIAL install -r dist/F1rth-0.3.1.apk
 ```
 
-Android 8/API 26+ with BLE peripheral advertising support is required. **Install the same new APK on both phones. 0.3 cannot communicate with 0.1/0.2.** Prior 0.2 classical contacts are left intact but **not automatically promoted to verified PQ contacts**. Verify the new hybrid identities once. The new document uses a separate v3 Keystore/storage namespace.
+Android 12/API 31+ with BLE peripheral advertising support is required (no Location permissions are requested). **Install the same new APK on both phones. 0.3 cannot communicate with 0.1/0.2.** Prior 0.2 classical contacts are left intact but **not automatically promoted to verified PQ contacts**. Verify the new hybrid identities once. The new document uses a separate v3 Keystore/storage namespace.
 
 The APK uses the same local signing key as 0.1.1/0.2.0 and is non-debuggable, so it installs as an update. No APK has been published. Old artifacts are preserved. The private APK signing key in `.signing/` and credentials in `signing.properties` remain restricted, excluded from source archives and covered by `.gitignore`; never share them. This signing key is separate from each phone's chat identity. Debug-signed installations require uninstalling before release installation, which removes their local app identities/contacts.
 
@@ -80,7 +80,7 @@ JDK 17, SDK platform 35/build-tools 35.0.0, and build-machine access to Gradle d
 ```sh
 ./scripts/build-local.sh
 # Or configure JAVA_HOME and ANDROID_HOME:
-./gradlew :core:test :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
+./gradlew :core:test :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:bundleRelease
 ```
 
 Release signing is optional via the excluded local file:
@@ -92,7 +92,7 @@ keyAlias=f1rth
 keyPassword=YOUR_PRIVATE_PASSWORD
 ```
 
-Debug/release APKs: `app/build/outputs/apk/debug/app-debug.apk`, `app/build/outputs/apk/release/app-release.apk`.
+Debug/release APKs and Play Store AAB: `app/build/outputs/apk/debug/app-debug.apk`, `app/build/outputs/apk/release/app-release.apk`, `app/build/outputs/bundle/release/app-release.aab`. Release builds use R8 code minification and resource shrinking (`app/proguard-rules.pro`).
 
 **Only on two disposable emulators**:
 
@@ -115,4 +115,4 @@ See [TESTING.md](TESTING.md) for precise results, reproducible native/lifecycle 
 - `third_party/bcprov/`: exact Bouncy Castle runtime JAR/hash/license.
 - `design/ui-preview/`: approved offline mockup, not a running Android client.
 
-GNU GPLv3 for F1rth's original code; third-party MIT-licensed dependencies retain their original licenses and attribution: [third_party/README.md](third_party/README.md). Development/review history: [PLAN.md](PLAN.md). Current protocol details and limitations: [SECURITY.md](SECURITY.md).
+GNU GPLv3 for F1rth's original code; third-party MIT-licensed dependencies retain their original licenses and attribution: [third_party/README.md](third_party/README.md). Privacy Policy: [PRIVACY.md](PRIVACY.md) ([web](https://perbellinioa.github.io/F1rth/privacy.html)). Development/review history: [PLAN.md](PLAN.md). Current protocol details and limitations: [SECURITY.md](SECURITY.md).

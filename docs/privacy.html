@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy — F1rth</title>
+<style>
+  :root { --paper:#f8f6f0; --card:#fffdf8; --ink:#263d34; --muted:#5e6b60; --line:#e1e5da; --green:#2c634c; --clay:#a2593c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper:#202b24; --card:#29362d; --ink:#eceee0; --muted:#adb6a7; --line:#3b493e; --green:#b0cba6; --clay:#d99c76; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.65 system-ui,-apple-system,sans-serif; padding:40px 20px 64px; }
+  main { max-width:720px; margin:0 auto; background:var(--card); border:1px solid var(--line); border-radius:20px; padding:36px 32px; }
+  .eyebrow { color:var(--clay); font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+  h1 { font-family:Georgia,serif; font-weight:400; font-size:34px; margin:8px 0 6px; line-height:1.15; }
+  h2 { font-family:Georgia,serif; font-weight:400; font-size:22px; margin:28px 0 8px; }
+  p, li { color:var(--muted); }
+  strong { color:var(--ink); }
+  a { color:var(--green); }
+  ul { padding-left:20px; }
+  .meta { font-size:13px; color:var(--muted); margin-bottom:24px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">F1rth · Direct Bluetooth Messenger</div>
+  <h1>Privacy Policy</h1>
+  <div class="meta">Effective date: December 2026</div>
+
+  <p>F1rth is a direct, one-to-one Bluetooth Low Energy (BLE) messenger for Android. It operates without servers, user accounts, or Internet access.</p>
+
+  <h2>Data collected or shared</h2>
+  <p><strong>None.</strong></p>
+  <ul>
+    <li>F1rth has <strong>no <code>INTERNET</code> permission</strong> and cannot send data over Wi-Fi or mobile networks.</li>
+    <li>F1rth does not collect, sell, or share personal information, analytics, crash telemetry, advertising IDs, location coordinates, or system contacts.</li>
+    <li>Cloud and device backups are disabled (<code>allowBackup="false"</code>).</li>
+  </ul>
+
+  <h2>Data stored locally on your device</h2>
+  <ul>
+    <li><strong>Local identity &amp; remembered contacts:</strong> Device-generated cryptographic identity keys (X25519 + ML-DSA-65 seed), your chosen local handle, and up to 64 remembered peer public-identity digests. Stored in an AES-256-GCM encrypted file wrapped by an Android Keystore key.</li>
+    <li><strong>Appearance preference:</strong> Your chosen theme (system, light, or dark).</li>
+  </ul>
+  <p><strong>Messages are never saved to disk.</strong> Conversations stay in memory only while F1rth is in the foreground (latest 200 bubbles displayed) and are cleared when the session ends, when you leave the app, or when you lock your phone.</p>
+  <p>You can forget individual contacts in <strong>Nearby settings → Remembered contacts</strong>, or delete all local data via Android <strong>App info → Storage → Clear storage</strong> or by uninstalling F1rth.</p>
+
+  <h2>Bluetooth &amp; permissions</h2>
+  <ul>
+    <li><strong>Nearby devices (<code>BLUETOOTH_SCAN</code>, <code>BLUETOOTH_CONNECT</code>, <code>BLUETOOTH_ADVERTISE</code>):</strong> Used solely to advertise F1rth and connect directly to nearby F1rth peers when you explicitly enable <strong>Go nearby</strong>. Scanning declares <code>neverForLocation</code>; F1rth requests no Location permissions and never reads your location.</li>
+    <li><strong>Notifications (<code>POST_NOTIFICATIONS</code>):</strong> Used for the ongoing <strong>Nearby mode active</strong> notification (with a <strong>Stop nearby</strong> button) and optional generic arrival/request alerts that omit handles and message content.</li>
+  </ul>
+  <p>While Nearby mode is active, nearby Bluetooth devices can detect F1rth's service advertisement and request your local handle. Availability is opt-in, timed (15, 30, or 60 minutes), and never starts automatically at boot.</p>
+
+  <h2>Security &amp; contact</h2>
+  <p>F1rth is an experimental open-source project licensed under GNU GPLv3 and has not undergone an independent security audit. Full protocol details and limitations are documented in <a href="https://github.com/perbellinioa/F1rth/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+  <p>Questions or vulnerability reports: <a href="https://github.com/perbellinioa/F1rth/security">github.com/perbellinioa/F1rth/security</a></p>
+</main>
+</body>
+</html>

@@ -79,8 +79,7 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
     private void base() {
         root = column(); root.setBackgroundColor(palette.paper); root.setPadding(dp(20),dp(8),dp(20),dp(8));
         getWindow().setStatusBarColor(palette.paper); getWindow().setNavigationBarColor(palette.paper);
-        int flags = palette.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        if (Build.VERSION.SDK_INT >= 26 && !palette.dark) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int flags = palette.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         getWindow().getDecorView().setSystemUiVisibility(flags);
         root.setOnApplyWindowInsetsListener((v,insets) -> {
             v.setPadding(dp(20)+insets.getSystemWindowInsetLeft(),dp(8)+insets.getSystemWindowInsetTop(),dp(20)+insets.getSystemWindowInsetRight(),dp(8)+insets.getSystemWindowInsetBottom()); return insets;
@@ -145,7 +144,7 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         BluetoothManager manager = getSystemService(BluetoothManager.class); BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
         if (adapter == null) { nearbyError("This device does not support Bluetooth."); return false; }
         List<String> missing = new ArrayList<>();
-        String[] required = Build.VERSION.SDK_INT >= 31 ? new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.BLUETOOTH_ADVERTISE} : new String[]{Manifest.permission.ACCESS_FINE_LOCATION};
+        String[] required = new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.BLUETOOTH_ADVERTISE};
         for (String p : required) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) missing.add(p);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.POST_NOTIFICATIONS);
         if (!missing.isEmpty()) { requestPermissions(missing.toArray(new String[0]),1); return false; }
@@ -158,21 +157,6 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
             return false;
         }
         if (!adapter.isEnabled()) { startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),2); return false; }
-        if (Build.VERSION.SDK_INT < 31) {
-            android.location.LocationManager location = getSystemService(android.location.LocationManager.class);
-            boolean enabled = location != null && (Build.VERSION.SDK_INT >= 28 ? location.isLocationEnabled() : location.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) || location.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER));
-            if (!enabled) {
-                dialog = SecureUi.show(new AlertDialog.Builder(this).setTitle("Android requires Location for discovery")
-                        .setMessage("Android 8–11 needs Location enabled for Bluetooth scanning. F1rth never reads your position.")
-                        .setPositiveButton("Settings",(d,w) -> startActivityForResult(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS),3)).setNegativeButton("Cancel",null)); return false;
-            }
-        }
-        if (Build.VERSION.SDK_INT >= 29 && Build.VERSION.SDK_INT <= 30 && checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            dialog = SecureUi.show(new AlertDialog.Builder(this).setTitle("Android 10–11 background Bluetooth permission")
-                    .setMessage("For Nearby mode while F1rth is not on screen, Android 10–11 requires Location → Allow all the time. F1rth never queries GPS or your position. In app settings, open Permissions → Location to grant this, then return and tap Go nearby again.")
-                    .setNegativeButton("Not now",null).setPositiveButton("App settings",(d,w) -> appPermissions()));
-            return false;
-        }
         return true;
     }
     private void appPermissions() {

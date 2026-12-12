@@ -30,10 +30,11 @@ jobs:
       - name: Run Python harness unit tests
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
-      - name: Run core tests, Android lint, and debug builds
+      - name: Run core tests, Android lint, and debug/release builds
         run: >
           ./gradlew :core:test :app:lintDebug :app:lintRelease
-          :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+          :app:assembleDebug :app:assembleDebugAndroidTest
+          :app:assembleRelease :app:bundleRelease --console=plain
 
       - name: Upload test and lint reports
         if: always()
