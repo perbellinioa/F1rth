@@ -29,10 +29,10 @@ def main():
     d.run('install','-r',str(overlay)); d.run('shell','appops','set','house.hearth.review.overlay','SYSTEM_ALERT_WINDOW','allow')
     d.run('shell','settings','put','system','screen_off_timeout','1800000')
     d.run('shell','input','keyevent','KEYCODE_WAKEUP'); d.run('shell','wm','dismiss-keyguard')
-    d.run('shell','am','force-stop','app.f1rth')
+    d.run('shell','am','force-stop','io.github.perbellinioa.f1rth')
     cmd=[d.adb,'-s',d.serial,'shell','am','instrument','-w','-e','overlay_probe','true']
     if args.unprotected_control: cmd+=['-e','unprotected_control','true']
-    cmd+=['app.f1rth.test/app.f1rth.SmokeRunner']
+    cmd+=['io.github.perbellinioa.f1rth.test/app.f1rth.SmokeRunner']
     checks=0
     def check(value,label):
         nonlocal checks
@@ -87,6 +87,6 @@ def main():
         d.run('shell','am','force-stop','house.hearth.review.overlay')
         d.run('uninstall','house.hearth.review.overlay')
         if process.poll() is None:
-            d.run('shell','am','force-stop','app.f1rth'); process.wait(timeout=15)
+            d.run('shell','am','force-stop','io.github.perbellinioa.f1rth'); process.wait(timeout=15)
 
 if __name__=='__main__': main()
