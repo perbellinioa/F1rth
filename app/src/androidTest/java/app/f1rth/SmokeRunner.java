@@ -99,7 +99,7 @@ public final class SmokeRunner extends OverlayProbeRunner {
         if (overlayProbe) { super.onStart(); return; }
         Bundle result = new Bundle();
         try {
-            PackageInfo info = getTargetContext().getPackageManager().getPackageInfo("app.f1rth", PackageManager.GET_PERMISSIONS);
+            PackageInfo info = getTargetContext().getPackageManager().getPackageInfo(getTargetContext().getPackageName(), PackageManager.GET_PERMISSIONS);
             for (String permission : info.requestedPermissions) check(!permission.equals("android.permission.INTERNET"), "No Internet permission");
             check((info.applicationInfo.flags & ApplicationInfo.FLAG_ALLOW_BACKUP) == 0, "Backup disabled");
             androidCrypto(); identitiesAndBoundedBle();
