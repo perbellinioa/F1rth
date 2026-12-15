@@ -52,7 +52,10 @@ class Suite:
             d.run('shell','am','start','-n','io.github.perbellinioa.f1rth/app.f1rth.MainActivity')
             d.wait_text('Go nearby')
     def nearby(self,d,name):
-        d.tap(cls='android.widget.Switch')
+        # Open settings via the settings button to set a deterministic test handle.
+        root=d.wait(lambda r: any(n.get('content-desc','')=='Nearby mode settings' and n.get('clickable')=='true' for n in r.iter('node')),'open-settings')
+        btn=next(n for n in root.iter('node') if n.get('content-desc','')=='Nearby mode settings' and n.get('clickable')=='true')
+        d.tap_node(btn)
         d.wait_text('Your local handle')
         d.tap(cls='android.widget.EditText')
         d.run('shell','input keyevent KEYCODE_MOVE_END; input keyevent '+' '.join(['KEYCODE_DEL']*30))

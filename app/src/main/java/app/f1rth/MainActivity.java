@@ -27,6 +27,11 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
     private NearbyService service;
     private boolean bound, foreground, chatting, waiting, updatingSwitch;
     private LinearLayout root, devices;
+    private final Map<String, PeerRow> peerRows = new LinkedHashMap<>();
+    private TextView emptyPeers;
+    private Button durationButton, cancelAction;
+    private int preferredMinutes = 30;
+    private boolean preferredAlerts = true;
     private ListView messages;
     private ChatListAdapter chatAdapter;
     private final ChatLog chatLog = new ChatLog();
@@ -45,8 +50,25 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         }
         @Override public void onServiceDisconnected(ComponentName name) { service = null; ended("Nearby mode stopped. Messages cleared."); }
     };
+    private static final class PeerRow {
+        final LinearLayout root;
+        final TextView avatar;
+        final TextView label;
+        NearbyRadio.Peer peer;
+        String handle;
+
+        PeerRow(LinearLayout root, TextView avatar, TextView label, NearbyRadio.Peer peer) {
+            this.root = root; this.avatar = avatar; this.label = label;
+            this.peer = peer; this.handle = peer.handle;
+        }
+    }
+
     @Override public void onCreate(Bundle state) {
         palette = new F1rthUi(this); setTheme(palette.dark ? R.style.AppThemeDark : R.style.AppTheme);
+        SharedPreferences prefs = getSharedPreferences("appearance", MODE_PRIVATE);
+        int savedMinutes = prefs.getInt("nearby_minutes", 30);
+        preferredMinutes = (savedMinutes == 15 || savedMinutes == 30 || savedMinutes == 60) ? savedMinutes : 30;
+        preferredAlerts = prefs.getBoolean("nearby_alerts", true);
         super.onCreate(state); SecureUi.protect(getWindow()); home("");
     }
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -105,41 +127,115 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         availabilitySwitch.setThumbTintList(ColorStateList.valueOf(palette.green)); availabilitySwitch.setTrackTintList(ColorStateList.valueOf(palette.muted));
         top.addView(availabilitySwitch); availability.addView(top);
         availabilityDetail = text("Find each other when you choose.",12,palette.sageInk); add(availability,availabilityDetail,5);
-        Button duration = button("Choose availability time",false,this::settings); duration.setTextSize(12); duration.setBackgroundColor(android.graphics.Color.TRANSPARENT); availability.addView(duration);
+        durationButton = button(durationLabel(),false,this::settings); durationButton.setTextSize(12); durationButton.setBackgroundColor(android.graphics.Color.TRANSPARENT); availability.addView(durationButton);
         add(body,availability,22);
         availabilitySwitch.setOnCheckedChangeListener((b,on) -> {
             if (updatingSwitch) return;
-            if (on) { updatingSwitch = true; availabilitySwitch.setChecked(false); updatingSwitch = false; settings(); }
-            else if (service != null) service.stopNearby();
+            if (on) {
+                if (service == null || service.identitySnapshot() == null) {
+                    setSwitchQuietly(false);
+                    nearbyError("Local identity is not ready. Try again in a moment.");
+                    return;
+                }
+                if (!permissions()) {
+                    setSwitchQuietly(false);
+                    return;
+                }
+                // Direct 1-tap start using saved handle, duration, and alert preference.
+                startService(new Intent(this, NearbyService.class)
+                        .setAction(NearbyService.START)
+                        .putExtra("minutes", preferredMinutes)
+                        .putExtra("alerts", preferredAlerts));
+            } else if (service != null) {
+                service.stopNearby();
+            }
         });
         LinearLayout label = new LinearLayout(this); label.setGravity(Gravity.CENTER_VERTICAL);
         TextView here = text("Here with you",16,palette.ink); here.setTypeface(null,Typeface.BOLD); label.addView(here,new LinearLayout.LayoutParams(0,-2,1)); count = text("Nearby mode is off",11,palette.muted); label.addView(count); add(body,label,24);
-        devices = column(); add(body,devices,12);
+        devices = column(); peerRows.clear();
+        emptyPeers = text("Your space, your pace.\nGo nearby when you want to be found.",14,palette.muted);
+        emptyPeers.setPadding(dp(14),dp(18),dp(14),dp(18));
+        devices.addView(emptyPeers);
+        add(body,devices,12);
+        cancelAction = button("Cancel request", false, () -> { if (service != null) service.disconnect(); });
+        cancelAction.setVisibility(View.GONE);
+        add(body, cancelAction, 10);
         status = text(note,13,palette.clay); add(body,status,10);
         TextView privacy = text("Only peers advertising F1rth appear here.\nNames aren't verified until you compare security codes.",11,palette.muted); add(body,privacy,12);
         TextView footer = text("One to one. No saved chat history.",12,palette.muted); footer.setGravity(Gravity.CENTER); add(body,footer,24);
         add(body,button("Privacy, simply explained",false,this::about),12); gap(body,12); nearbyChanged();
     }
+    private void setSwitchQuietly(boolean checked) {
+        if (availabilitySwitch == null) return;
+        updatingSwitch = true; availabilitySwitch.setChecked(checked); updatingSwitch = false;
+    }
+    private String durationLabel() {
+        return "Nearby for " + (preferredMinutes == 60 ? "1 hour" : preferredMinutes + " min") + " · change";
+    }
     @Override public void nearbyChanged() {
-        if (chatting || waiting || availabilitySwitch == null) return;
+        if (chatting || waiting || availabilitySwitch == null || devices == null) return;
+        if (cancelAction != null && cancelAction.getVisibility() != View.GONE) cancelAction.setVisibility(View.GONE);
+        if (devices.getVisibility() != View.VISIBLE) devices.setVisibility(View.VISIBLE);
         boolean active = service != null && service.active();
-        updatingSwitch = true; availabilitySwitch.setChecked(active); updatingSwitch = false;
+        setSwitchQuietly(active);
         availabilityTitle.setText(active ? "You're nearby." : "Go nearby");
         IdentityStore.Snapshot identity = service == null ? null : service.identitySnapshot();
         String name = identity != null ? "@" + identity.handle : "your handle";
         availabilityDetail.setText(active ? "Visible as " + name + " · " + service.remainingMinutes()+" min left" : "Find each other when you choose.");
+        if (durationButton != null) durationButton.setText(durationLabel());
         List<NearbyRadio.Peer> peers = service == null ? Collections.emptyList() : service.peers();
-        count.setText(active ? peers.size()+" · looking nearby" : "Nearby mode is off"); devices.removeAllViews();
-        if (!active || peers.isEmpty()) {
-            TextView empty = text(active ? "Looking for company…\nEnable Nearby mode on the other phone too." : "Your space, your pace.\nGo nearby when you want to be found.",14,palette.muted); empty.setPadding(dp(14),dp(18),dp(14),dp(18)); devices.addView(empty);
+        count.setText(active ? peers.size()+" · looking nearby" : "Nearby mode is off");
+
+        // Diff peer rows in place by stable peer.id() to preserve touch/focus state and ripples.
+        Set<String> liveIds = new HashSet<>(peers.size());
+        if (active) {
+            for (NearbyRadio.Peer p : peers) liveIds.add(p.id());
         }
+        Iterator<Map.Entry<String, PeerRow>> it = peerRows.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, PeerRow> entry = it.next();
+            if (!liveIds.contains(entry.getKey())) {
+                devices.removeView(entry.getValue().root);
+                it.remove();
+            }
+        }
+        if (emptyPeers != null) {
+            boolean showEmpty = !active || peers.isEmpty();
+            emptyPeers.setVisibility(showEmpty ? View.VISIBLE : View.GONE);
+            if (showEmpty) {
+                String msg = active
+                        ? "Looking for company…\nEnable Nearby mode on the other phone too."
+                        : "Your space, your pace.\nGo nearby when you want to be found.";
+                if (!msg.equals(emptyPeers.getText().toString())) emptyPeers.setText(msg);
+            }
+        }
+        if (!active) return;
         for (NearbyRadio.Peer p : peers) {
-            LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(14),dp(14),dp(14),dp(14));
-            row.setBackground(new RippleDrawable(ColorStateList.valueOf(palette.sage),shape(palette.card,20,true),null));
-            TextView avatar = text(p.handle.substring(0,1).toUpperCase(Locale.ROOT),25,palette.sageInk); avatar.setTypeface(Typeface.create("serif",Typeface.NORMAL)); avatar.setGravity(Gravity.CENTER); avatar.setBackground(shape(palette.sage,16,false)); row.addView(avatar,new LinearLayout.LayoutParams(dp(48),dp(48)));
-            LinearLayout info = column(); info.setPadding(dp(12),0,dp(8),0); TextView label = text("@"+p.handle,16,palette.ink); label.setTypeface(null,Typeface.BOLD); info.addView(label); add(info,text("Available · identity not verified",11,palette.muted),4); row.addView(info,new LinearLayout.LayoutParams(0,-2,1)); row.addView(icon("chevron",palette.muted,18));
-            row.setContentDescription("Request chat with @"+p.handle+", identity not verified"); row.setFocusable(true); row.setClickable(true); row.setOnClickListener(v -> requestChat(p)); add(devices,row,8);
+            PeerRow existing = peerRows.get(p.id());
+            if (existing != null) {
+                existing.peer = p;
+                if (!p.handle.equals(existing.handle)) {
+                    existing.handle = p.handle;
+                    existing.avatar.setText(p.handle.substring(0, 1).toUpperCase(Locale.ROOT));
+                    existing.label.setText("@" + p.handle);
+                    existing.root.setContentDescription("Request chat with @" + p.handle + ", identity not verified");
+                }
+            } else {
+                PeerRow created = createPeerRow(p);
+                peerRows.put(p.id(), created);
+                add(devices, created.root, 8);
+            }
         }
+    }
+    private PeerRow createPeerRow(NearbyRadio.Peer p) {
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(14),dp(14),dp(14),dp(14));
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(palette.sage),shape(palette.card,20,true),null));
+        TextView avatar = text(p.handle.substring(0,1).toUpperCase(Locale.ROOT),25,palette.sageInk); avatar.setTypeface(Typeface.create("serif",Typeface.NORMAL)); avatar.setGravity(Gravity.CENTER); avatar.setBackground(shape(palette.sage,16,false)); row.addView(avatar,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        LinearLayout info = column(); info.setPadding(dp(12),0,dp(8),0); TextView label = text("@"+p.handle,16,palette.ink); label.setTypeface(null,Typeface.BOLD); info.addView(label); add(info,text("Available · identity not verified",11,palette.muted),4); row.addView(info,new LinearLayout.LayoutParams(0,-2,1)); row.addView(icon("chevron",palette.muted,18));
+        row.setContentDescription("Request chat with @"+p.handle+", identity not verified"); row.setFocusable(true); row.setClickable(true);
+        PeerRow holder = new PeerRow(row, avatar, label, p);
+        row.setOnClickListener(v -> requestChat(holder.peer));
+        return holder;
     }
     private boolean permissions() {
         BluetoothManager manager = getSystemService(BluetoothManager.class); BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
@@ -180,14 +276,25 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         handle.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)}); body.addView(handle);
         add(body,text("Shared with nearby peers who ask. Not a verified identity.",11,palette.muted),7);
         add(body,text("Stay nearby for",12,palette.ink),18); RadioGroup times = new RadioGroup(this); times.setOrientation(LinearLayout.HORIZONTAL);
-        for (int minutes : new int[]{15,30,60}) { RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setTag(minutes); b.setText(minutes == 60 ? "1 hour" : minutes+" min"); b.setTextColor(palette.ink); b.setButtonTintList(ColorStateList.valueOf(palette.green)); times.addView(b,new RadioGroup.LayoutParams(0,-2,1)); if (minutes == 30) times.check(b.getId()); } body.addView(times);
-        CheckBox alerts = new CheckBox(this); alerts.setText("Let me know when someone appears"); alerts.setTextSize(13); alerts.setTextColor(palette.ink); alerts.setChecked(true); alerts.setButtonTintList(ColorStateList.valueOf(palette.green)); add(body,alerts,12);
+        for (int minutes : new int[]{15,30,60}) { RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setTag(minutes); b.setText(minutes == 60 ? "1 hour" : minutes+" min"); b.setTextColor(palette.ink); b.setButtonTintList(ColorStateList.valueOf(palette.green)); times.addView(b,new RadioGroup.LayoutParams(0,-2,1)); if (minutes == preferredMinutes) times.check(b.getId()); } body.addView(times);
+        CheckBox alerts = new CheckBox(this); alerts.setText("Let me know when someone appears"); alerts.setTextSize(13); alerts.setTextColor(palette.ink); alerts.setChecked(preferredAlerts); alerts.setButtonTintList(ColorStateList.valueOf(palette.green)); add(body,alerts,12);
         add(body,text("Names hidden on the lock screen. Repeated sightings are rate-limited.",11,palette.muted),3);
         TextView warning = text("Nearby mode uses Bluetooth and keeps the CPU awake (not the screen), so it uses battery. Stops at the selected time. Nearby observers can detect F1rth and request your handle. No automatic start at boot.",12,palette.sageInk); warning.setPadding(dp(12),dp(12),dp(12),dp(12)); warning.setBackground(shape(palette.sage,14,false)); add(body,warning,16);
         add(body,button("Start nearby mode",true,() -> {
+            if (waiting || (service != null && service.busy())) {
+                dismissDialog();
+                Toast.makeText(this, "Finish or cancel the current request first.", Toast.LENGTH_SHORT).show();
+                return;
+            }
             int minutes = 30; for (int i=0;i<times.getChildCount();i++) if (((RadioButton)times.getChildAt(i)).isChecked()) minutes = (Integer)times.getChildAt(i).getTag();
-            String value = Identity.handle(handle.getText().toString()); boolean notify = alerts.isChecked(); dismissDialog();
+            String value = Identity.handle(handle.getText().toString()); boolean notify = alerts.isChecked();
+            dismissDialog();
             if (!permissions()) return;
+            // Persist preferences only after permissions pass so the form never half-saves.
+            preferredMinutes = minutes; preferredAlerts = notify;
+            getSharedPreferences("appearance", MODE_PRIVATE).edit()
+                    .putInt("nearby_minutes", minutes).putBoolean("nearby_alerts", notify).apply();
+            if (durationButton != null) durationButton.setText(durationLabel());
             if (service != null) service.saveHandleAndStart(value, minutes, notify);
         }),18);
         add(body,button("Remembered contacts",false,this::contacts),10);
@@ -228,11 +335,20 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
     private void requestChat(NearbyRadio.Peer p) {
         if(service==null)return;
         if(service.busy()) { Toast.makeText(this,"Finishing the previous Bluetooth connection. Try again in a moment.",Toast.LENGTH_SHORT).show(); return; }
+        final String peerId = p.id();
         LinearLayout body = column(); body.addView(heading("Say hello to @"+p.handle+".",30));
         add(body,text("Ask for a moment together. They'll choose whether to accept. This discovery handle is not verified.",15,palette.muted),18);
         add(body,button("Request a chat",true,() -> {
-            dismissDialog(); try {
-                service.connect(p); waiting = true; peer = "@"+p.handle; status.setText("Requesting "+peer+"… waiting for their approval."); devices.removeAllViews(); devices.addView(button("Cancel request",false,() -> service.disconnect()));
+            dismissDialog();
+            NearbyRadio.Peer target = service == null ? null : service.peerById(peerId);
+            if (target == null) {
+                nearbyChanged();
+                nearbyError("That peer is no longer nearby. Wait for discovery to refresh.");
+                return;
+            }
+            try {
+                service.connect(target); waiting = true; peer = "@"+target.handle;
+                showWaitingAction("Requesting " + peer + "… waiting for their approval.", "Cancel request");
             } catch (Exception e) { nearbyError("Could not request this phone. Make sure both phones run F1rth 0.3 and Nearby mode is active."); }
         }),22); add(body,button("Not now",false,this::dismissDialog),10); sheet("Chat request",body);
     }
@@ -241,9 +357,21 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         waiting = true; peer = name; LinearLayout body = column(); body.addView(heading("Someone's here.",32));
         add(body,text(name+" would like to chat. Identity not verified.",16,palette.ink),20);
         add(body,text("Accept only if you're expecting this person. After connecting, verify a security code or explicitly choose an unverified chat.",14,palette.muted),14);
-        add(body,button("Accept request",true,() -> { dismissDialog(); status.setText("Establishing encrypted connection…"); service.accept(); }),26);
+        add(body,button("Accept request",true,() -> {
+            dismissDialog();
+            showWaitingAction("Establishing hybrid-PQ encrypted connection…", "Cancel handshake");
+            service.accept();
+        }),26);
         add(body,button("Not now",false,() -> { dismissDialog(); service.disconnect(); }),10); sheet("Nearby chat request",body);
         dialog.setOnCancelListener(d -> { if (service != null) service.disconnect(); });
+    }
+    private void showWaitingAction(String message, String cancelLabel) {
+        if (status != null) status.setText(message);
+        if (devices != null) devices.setVisibility(View.GONE);
+        if (cancelAction != null) {
+            cancelAction.setText(cancelLabel);
+            cancelAction.setVisibility(View.VISIBLE);
+        }
     }
     @Override public void verifying(BluetoothLink.Info info) {
         session = info; peer = "@"+info.handle;
