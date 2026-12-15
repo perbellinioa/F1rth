@@ -14,10 +14,12 @@ final class BluetoothLink {
         final byte[] key;
         final TrustPolicy.Status trust;
         final TrustPolicy.Contact conflict;
+        final boolean autoVerified;
         volatile boolean verified;
-        Info(SecureChannel channel, String address, IdentityStore store) throws Exception {
+        Info(SecureChannel channel, String address, IdentityStore store) {
             code = channel.verificationCode(); key = channel.peerIdentity(); this.address = address;
-            trust = store.assess(key, address); conflict=store.conflict(key,address); verified = trust == TrustPolicy.Status.VERIFIED;
+            trust = store.assess(key, address); conflict=store.conflict(key,address);
+            autoVerified = trust == TrustPolicy.Status.VERIFIED; verified = autoVerified;
             String known = store.trustedName(key); handle = known != null && verified ? known : channel.peerHandle();
         }
     }
@@ -156,7 +158,8 @@ final class BluetoothLink {
             if (!closed.get() && channel.isReady() && !ready.get()) {
                 if (info.trust == TrustPolicy.Status.KEY_CHANGED) throw new IllegalStateException("Identity changed");
                 // Never accept a remote verification claim as local verification.
-                store.remember(info.key, info.handle, info.address, info.verified);
+                // For auto-verified reconnects, atomically confirm the pin wasn't forgotten mid-handshake.
+                store.remember(info.key, info.handle, info.address, info.verified, info.autoVerified);
                 if (ready.compareAndSet(false, true)) {
                     if (deadline != null) deadline.cancel(false); post(this, () -> listener.ready(info));
                     heartbeat = timer.scheduleAtFixedRate(this::heartbeat,15,15,TimeUnit.SECONDS);

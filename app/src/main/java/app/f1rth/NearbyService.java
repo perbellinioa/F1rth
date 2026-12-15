@@ -8,6 +8,8 @@ import android.content.pm.*;
 import android.os.*;
 import app.f1rth.core.Identity;
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** User-started, timed foreground availability. Never starts at boot or persists chat history. */
 public final class NearbyService extends Service implements NearbyRadio.Listener, BluetoothLink.Listener {
@@ -17,6 +19,7 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
     final class LocalBinder extends Binder { NearbyService service() { return NearbyService.this; } }
     private final IBinder binder = new LocalBinder();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService identityIo = Executors.newSingleThreadExecutor(r -> new Thread(r, "f1rth-identity"));
     private final LinkedHashMap<String, NearbyRadio.Peer> peers = new LinkedHashMap<>();
     private final LinkedHashMap<String, Long> alerts = new LinkedHashMap<>();
     private Ui ui;
@@ -25,7 +28,10 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
     private IdentityStore store;
     private PowerManager.WakeLock wakeLock;
     private String error, requestName;
-    private boolean active, arrivalAlerts;
+    private boolean active, arrivalAlerts, destroyed, identityLoaded;
+    private long availabilityGeneration;
+    private Intent pendingStart;
+    private long pendingStartGeneration;
     private long expires, lastAlert;
     private boolean registered;
     private final Runnable expiration = this::stopNearby;
@@ -52,8 +58,34 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
         wakeLock.setReferenceCounted(false);
         notifications().createNotificationChannel(new NotificationChannel("nearby", "Nearby mode", NotificationManager.IMPORTANCE_LOW));
         notifications().createNotificationChannel(new NotificationChannel("peers", "Nearby peers and requests", NotificationManager.IMPORTANCE_DEFAULT));
-        try { store = new IdentityStore(this); radio = new NearbyRadio(this, this); link = new BluetoothLink(store, this); }
-        catch (Exception e) { error = "Local identity could not be opened. Chat is disabled; existing keys were not replaced. Check device storage and try again."; }
+        radio = new NearbyRadio(this, this);
+        // Load/decrypt or generate the local identity off the main thread to avoid cold-start jank.
+        identityIo.execute(() -> {
+            try {
+                IdentityStore opened = IdentityStore.openShared(getApplicationContext());
+                main.post(() -> {
+                    if (destroyed) return;
+                    store = opened;
+                    link = new BluetoothLink(opened, NearbyService.this);
+                    identityLoaded = true;
+                    if (ui != null) ui.nearbyChanged();
+                    if (pendingStart != null && pendingStartGeneration == availabilityGeneration) {
+                        Intent deferred = pendingStart;
+                        pendingStart = null;
+                        startAvailability(deferred);
+                    } else {
+                        pendingStart = null;
+                    }
+                });
+            } catch (Exception e) {
+                main.post(() -> {
+                    if (destroyed) return;
+                    identityLoaded = true;
+                    pendingStart = null;
+                    error("Local identity could not be opened. Chat is disabled; existing keys were not replaced. Check device storage and try again.");
+                });
+            }
+        });
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF); filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
         // Bluetooth state broadcasts can originate from the privileged Bluetooth UID,
         // not just system UID. Keep EXPORTED for these protected system actions; do not
@@ -71,17 +103,67 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
         if (link != null && link.pendingRequest()) ui.incoming(requestName == null ? "Nearby F1rth peer" : requestName);
     }
     void detach(Ui listener) { if (ui == listener) { ui = null; disconnect(); } }
-    IdentityStore identities() { return store; }
+    IdentityStore.Snapshot identitySnapshot() { return store == null ? null : store.snapshot(); }
+    boolean identityLoading() { return !identityLoaded; }
+    void saveHandleAndStart(String handle, int minutes, boolean alerts) {
+        IdentityStore currentStore = store;
+        if (currentStore == null) {
+            error("Local identity is not ready. Try again in a moment.");
+            return;
+        }
+        String clean = Identity.handle(handle);
+        long gen = ++availabilityGeneration;
+        identityIo.execute(() -> {
+            try {
+                currentStore.setHandle(clean);
+                main.post(() -> {
+                    if (destroyed || gen != availabilityGeneration) return;
+                    startService(new Intent(this, NearbyService.class)
+                            .setAction(START).putExtra("minutes", minutes).putExtra("alerts", alerts).putExtra("generation", gen));
+                });
+            } catch (Exception e) {
+                main.post(() -> {
+                    if (!destroyed && gen == availabilityGeneration) error("Nearby mode could not save your handle. Check local storage.");
+                });
+            }
+        });
+    }
+    void forgetContact(String key, Runnable onSuccess, Runnable onFailure) {
+        IdentityStore currentStore = store;
+        if (currentStore == null) {
+            if (onFailure != null) onFailure.run();
+            return;
+        }
+        identityIo.execute(() -> {
+            try {
+                currentStore.forget(key);
+                main.post(() -> { if (!destroyed && onSuccess != null) onSuccess.run(); });
+            } catch (Exception e) {
+                main.post(() -> { if (!destroyed && onFailure != null) onFailure.run(); });
+            }
+        });
+    }
     boolean active() { return active && SystemClock.elapsedRealtime() < expires; }
     boolean busy() { return link != null && link.busy() || radio != null && radio.busy(); }
     int remainingMinutes() { return Math.max(0, (int) Math.ceil((expires-SystemClock.elapsedRealtime()) / 60000.0)); }
     List<NearbyRadio.Peer> peers() { prune(); return new ArrayList<>(peers.values()); }
     private void prune() { long now = SystemClock.elapsedRealtime(); peers.values().removeIf(peer -> now-peer.seen > 90000); }
     @Override public int onStartCommand(Intent intent, int flags, int id) {
-        if (intent == null || STOP.equals(intent.getAction())) { stopNearby(); return START_NOT_STICKY; }
+        if (intent == null || STOP.equals(intent.getAction())) { pendingStart = null; stopNearby(); return START_NOT_STICKY; }
         if (!START.equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
+        long intentGen = intent.getLongExtra("generation", -1L);
+        if (intentGen >= 0 && intentGen != availabilityGeneration) return START_NOT_STICKY;
+        if (!identityLoaded) {
+            pendingStart = new Intent(intent);
+            pendingStartGeneration = intentGen >= 0 ? intentGen : ++availabilityGeneration;
+            return START_NOT_STICKY;
+        }
+        startAvailability(intent);
+        return START_NOT_STICKY;
+    }
+    private void startAvailability(Intent intent) {
         if (!visibleNotificationAllowed()) {
-            error("Allow notifications to use background Nearby mode."); stopNearby(); return START_NOT_STICKY;
+            error("Allow notifications to use background Nearby mode."); stopNearby(); return;
         }
         int minutes = intent.getIntExtra("minutes", 30);
         if (minutes != 15 && minutes != 30 && minutes != 60) minutes = 30;
@@ -96,9 +178,9 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
             main.removeCallbacks(expiration); main.postDelayed(expiration, Math.max(1,expires-SystemClock.elapsedRealtime()));
             main.removeCallbacks(tick); main.post(tick); if (ui != null) ui.nearbyChanged();
         } catch (Exception e) { error("Nearby mode could not start. Check Bluetooth permissions, notification permission and BLE advertising support."); stopNearby(); }
-        return START_NOT_STICKY;
     }
     void stopNearby() {
+        availabilityGeneration++; pendingStart = null;
         active = false; expires = 0; peers.clear();
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         main.removeCallbacks(expiration); main.removeCallbacks(tick);
@@ -200,8 +282,10 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
         return builder.build();
     }
     @Override public void onDestroy() {
+        destroyed = true; pendingStart = null;
         if (registered) unregisterReceiver(receiver);
         active = false; main.removeCallbacksAndMessages(null); ui = null;
+        identityIo.shutdownNow();
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
         if (link != null) link.destroy(); if (radio != null) radio.close();
         notifications().cancel(ONGOING); notifications().cancel(ARRIVAL); notifications().cancel(REQUEST);

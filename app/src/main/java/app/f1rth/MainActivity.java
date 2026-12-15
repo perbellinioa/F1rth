@@ -125,8 +125,8 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         boolean active = service != null && service.active();
         updatingSwitch = true; availabilitySwitch.setChecked(active); updatingSwitch = false;
         availabilityTitle.setText(active ? "You're nearby." : "Go nearby");
-        String name = "your handle";
-        try { if (service != null && service.identities() != null) name = "@"+service.identities().handle(); } catch (Exception ignored) { }
+        IdentityStore.Snapshot identity = service == null ? null : service.identitySnapshot();
+        String name = identity != null ? "@" + identity.handle : "your handle";
         availabilityDetail.setText(active ? "Visible as " + name + " · " + service.remainingMinutes()+" min left" : "Find each other when you choose.");
         List<NearbyRadio.Peer> peers = service == null ? Collections.emptyList() : service.peers();
         count.setText(active ? peers.size()+" · looking nearby" : "Nearby mode is off"); devices.removeAllViews();
@@ -171,11 +171,12 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         dialog.setTitle(title);
     }
     private void settings() {
-        if (service == null || service.identities() == null) { nearbyError("Local identity is not ready. Try again in a moment."); return; }
+        IdentityStore.Snapshot identity = service == null ? null : service.identitySnapshot();
+        if (identity == null) { nearbyError("Local identity is not ready. Try again in a moment."); return; }
         LinearLayout body = column(); body.addView(heading("Be nearby. By choice.",28));
         add(body,text("Make yourself available for a little while—even when F1rth isn't on screen.",14,palette.muted),12);
         add(body,text("Your local handle",12,palette.ink),18); EditText handle = new EditText(this); handle.setSingleLine(); handle.setTextSize(16); handle.setSaveEnabled(false); handle.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO); handle.setTextColor(palette.ink); handle.setBackgroundTintList(ColorStateList.valueOf(palette.green));
-        try { handle.setText(service.identities().handle()); } catch (Exception e) { nearbyError("Local identity could not be read."); return; }
+        handle.setText(identity.handle);
         handle.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)}); body.addView(handle);
         add(body,text("Shared with nearby peers who ask. Not a verified identity.",11,palette.muted),7);
         add(body,text("Stay nearby for",12,palette.ink),18); RadioGroup times = new RadioGroup(this); times.setOrientation(LinearLayout.HORIZONTAL);
@@ -187,12 +188,7 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
             int minutes = 30; for (int i=0;i<times.getChildCount();i++) if (((RadioButton)times.getChildAt(i)).isChecked()) minutes = (Integer)times.getChildAt(i).getTag();
             String value = Identity.handle(handle.getText().toString()); boolean notify = alerts.isChecked(); dismissDialog();
             if (!permissions()) return;
-            try {
-                service.identities().setHandle(value);
-                // This action runs only in the foreground Activity. A normal service start
-                // can fail closed before promotion without a startForegroundService deadline.
-                startService(new Intent(this,NearbyService.class).setAction(NearbyService.START).putExtra("minutes",minutes).putExtra("alerts",notify));
-            } catch (Exception e) { nearbyError("Nearby mode could not start. Check local storage and permissions."); }
+            if (service != null) service.saveHandleAndStart(value, minutes, notify);
         }),18);
         add(body,button("Remembered contacts",false,this::contacts),10);
         add(body,button("Appearance: system / light / dark",false,this::appearance),8);
@@ -207,22 +203,26 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         }).setNegativeButton("Cancel",null));
     }
     private void contacts() {
-        if (service == null || service.identities() == null) return;
+        IdentityStore.Snapshot identity = service == null ? null : service.identitySnapshot();
+        if (identity == null) return;
         LinearLayout body = column(); body.addView(heading("People you remember.",28));
         add(body,text("Only a verified public key grants automatic trust. Handles and radio addresses do not.",13,palette.muted),12);
-        try {
-            List<TrustPolicy.Contact> contacts = service.identities().contacts();
-            if (contacts.isEmpty()) add(body,text("No remembered contacts yet.",14,palette.muted),20);
-            for (TrustPolicy.Contact c : contacts) {
-                add(body,text("@"+c.name+" · "+(c.verified ? "Verified contact" : "First-seen key · unverified"),14,palette.ink),18);
-                add(body,text("Identity: "+c.key.substring(0,12)+"…",11,palette.muted),5);
-                add(body,button("Forget @"+c.name,false,() -> {
-                    dismissDialog(); dialog = SecureUi.show(new AlertDialog.Builder(this).setTitle("Forget this identity?")
-                            .setMessage("This removes the remembered public key and change warnings for @"+c.name+". Future connections will be unverified until you verify again. Do not do this just because a stranger asks.")
-                            .setNegativeButton("Keep contact",null).setPositiveButton("Forget",(d,w) -> { try { service.identities().forget(c.key); contacts(); } catch (Exception e) { nearbyError("Contact could not be removed."); } }));
-                }),8);
-            }
-        } catch (Exception e) { add(body,text("Contacts could not be opened. Existing keys were not changed.",13,palette.danger),18); }
+        List<TrustPolicy.Contact> contacts = identity.contacts;
+        if (contacts.isEmpty()) add(body,text("No remembered contacts yet.",14,palette.muted),20);
+        for (TrustPolicy.Contact c : contacts) {
+            add(body,text("@"+c.name+" · "+(c.verified ? "Verified contact" : "First-seen key · unverified"),14,palette.ink),18);
+            add(body,text("Identity: "+c.key.substring(0,12)+"…",11,palette.muted),5);
+            add(body,button("Forget @"+c.name,false,() -> {
+                dismissDialog(); dialog = SecureUi.show(new AlertDialog.Builder(this).setTitle("Forget this identity?")
+                        .setMessage("This removes the remembered public key and change warnings for @"+c.name+". Future connections will be unverified until you verify again. Do not do this just because a stranger asks.")
+                        .setNegativeButton("Keep contact",null).setPositiveButton("Forget",(d,w) -> {
+                            dismissDialog();
+                            if (service != null) service.forgetContact(c.key, () -> {
+                                if (foreground && !chatting && !waiting && dialog == null) contacts();
+                            }, () -> nearbyError("Contact could not be removed."));
+                        }));
+            }),8);
+        }
         add(body,button("Close",false,this::dismissDialog),18); sheet("Remembered contacts",body);
     }
     private void requestChat(NearbyRadio.Peer p) {
