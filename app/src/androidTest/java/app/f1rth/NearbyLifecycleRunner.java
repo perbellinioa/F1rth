@@ -41,6 +41,8 @@ public final class NearbyLifecycleRunner extends Instrumentation {
             for (int i=0;i<100 && nearby==null;i++) { waitForIdleSync(); nearby=service(activity); if (nearby==null) Thread.sleep(50); }
             if (nearby==null) throw new AssertionError("Activity did not bind");
             final NearbyService s = nearby; final MainActivity a = activity;
+            for (int i=0;i<100 && s.identityLoading();i++) Thread.sleep(50);
+            check(s.identitySnapshot() != null,"Async identity initialization completes cleanly");
             check(!s.active(),"Opening app does not start advertising/scanning automatically");
             check(!awake(s),"Opening app does not acquire a CPU wake lease");
             context.startService(new Intent(context,NearbyService.class).setAction(NearbyService.START).putExtra("minutes",15).putExtra("alerts",true));

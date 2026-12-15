@@ -72,20 +72,27 @@ public final class SmokeRunner extends OverlayProbeRunner {
         catch (java.io.IOException expected) { checks++; }
         try {
             check(Arrays.equals(a,b), "Android identity persists across store instances");
-            check(!getTargetContext().getSharedPreferences("identity-v3",Context.MODE_PRIVATE).getString("sealed","").contains(Identity.hex(a)), "Preferences do not contain plaintext private-key encoding");
+            byte[] sealedBytes = java.nio.file.Files.readAllBytes(new File(getTargetContext().getFilesDir(), "identity-v3.sealed").toPath());
+            check(!new String(sealedBytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains(Identity.hex(a)), "Encrypted identity file does not contain plaintext private-key encoding");
             one.remember(remote,"qa-peer",address,false);
-            check(two.assess(remote,address) == TrustPolicy.Status.KNOWN_UNVERIFIED, "First seen is not verified");
+            check(one.assess(remote,address) == TrustPolicy.Status.KNOWN_UNVERIFIED, "First seen is not verified");
+            check(new IdentityStore(getTargetContext()).assess(remote,address) == TrustPolicy.Status.KNOWN_UNVERIFIED, "First seen persists across store instances");
             one.remember(remote,"qa-peer",address,true);
-            check(two.assess(remote,"NEW-LOCATOR") == TrustPolicy.Status.VERIFIED, "Trust follows cryptographic key, not radio address");
+            check(new IdentityStore(getTargetContext()).assess(remote,"NEW-LOCATOR") == TrustPolicy.Status.VERIFIED, "Trust follows cryptographic key, not radio address");
             one.remember(remote,"spoofed-name",address,false);
-            check(two.assess(remote,address) == TrustPolicy.Status.VERIFIED, "Unverified consent cannot demote verified contact");
-            check(two.trustedName(remote).equals("qa-peer"), "Verified contact label cannot be overwritten by remote handle");
+            IdentityStore reloaded = new IdentityStore(getTargetContext());
+            check(reloaded.assess(remote,address) == TrustPolicy.Status.VERIFIED, "Unverified consent cannot demote verified contact");
+            check(reloaded.trustedName(remote).equals("qa-peer"), "Verified contact label cannot be overwritten by remote handle");
             byte[] changed = Identity.publicKey(Identity.generate());
-            check(two.assess(changed,address) == TrustPolicy.Status.KEY_CHANGED, "Changed key is blocked at known locator");
-            try { two.remember(changed,"qa-peer",address,false); throw new AssertionError("Changed key overwritten"); }
+            check(reloaded.assess(changed,address) == TrustPolicy.Status.KEY_CHANGED, "Changed key is blocked at known locator");
+            try { reloaded.remember(changed,"qa-peer",address,false); throw new AssertionError("Changed key overwritten"); }
+            catch (IllegalStateException expected) { checks++; }
+            // Forgotten verified contact must not be silently recreated by an auto-verified reconnect.
+            one.forget(key);
+            try { one.remember(remote,"qa-peer",address,true,true); throw new AssertionError("Forgotten verified contact resurrected"); }
             catch (IllegalStateException expected) { checks++; }
         } finally { one.forget(key); Arrays.fill(a,(byte)0); Arrays.fill(b,(byte)0); }
-        check(two.assess(remote,address) == TrustPolicy.Status.NEW, "Explicit forget removes old continuity record");
+        check(new IdentityStore(getTargetContext()).assess(remote,address) == TrustPolicy.Status.NEW, "Explicit forget removes old continuity record");
         NearbyRadio radio = new NearbyRadio(getTargetContext(),new NearbyRadio.Listener() {
             public void found(NearbyRadio.Peer p) { } public void incoming(NearbyRadio.Pipe p) { }
             public void connected(NearbyRadio.Pipe p) { } public void closed(NearbyRadio.Pipe p) { }
