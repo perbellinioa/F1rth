@@ -22,11 +22,12 @@ final class NearbyRadio implements AutoCloseable {
     private static final UUID RX = UUID.fromString("a13e7304-619d-4778-bc41-e7601878ed25");
     private static final UUID TX = UUID.fromString("a13e7305-619d-4778-bc41-e7601878ed25");
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+    enum State { OFF, DISCOVERING, RESOLVING_PEER, CONNECTING, CONNECTED, CLOSING, CLOSED }
     interface Listener {
         void found(Peer peer);
-        void incoming(Pipe pipe);
-        void connected(Pipe pipe);
-        void closed(Pipe pipe);
+        void incoming(GattPipe pipe);
+        void connected(GattPipe pipe);
+        void closed(GattPipe pipe);
         void error(String message);
         void unavailable(String message);
     }
@@ -52,7 +53,6 @@ final class NearbyRadio implements AutoCloseable {
     private final SecureRandom random = new SecureRandom();
     private volatile BluetoothGattServer server;
     private volatile long serverGeneration;
-    private ServerCallbacks serverCallbacks;
     private BluetoothGattCharacteristic tx;
     private BluetoothLeAdvertiser advertiser;
     private BluetoothLeScanner scanner;
@@ -62,10 +62,10 @@ final class NearbyRadio implements AutoCloseable {
     private AdvertisingSet advertisingSet;
     private boolean available, ready, advertising, scanning, foregroundUi;
     private volatile boolean closed;
-    private boolean clientReady;
+    private boolean clientReady, clientServicesDiscovered;
     private String handle = "nearby";
     private long availabilityDeadline;
-    private volatile Pipe serverPipe, clientPipe;
+    private volatile GattPipe serverPipe, clientPipe;
     private volatile BluetoothGatt client;
     private BluetoothGatt probe;
     private Candidate probeCandidate;
@@ -111,8 +111,8 @@ final class NearbyRadio implements AutoCloseable {
         else if(ready && !busy())resumeDiscovery();
     }
     private void openServer() throws IOException {
-        serverCallbacks=new ServerCallbacks(++serverGeneration);
-        server=manager.openGattServer(context,serverCallbacks);
+        ServerCallbacks callbacks = new ServerCallbacks(++serverGeneration);
+        server = manager.openGattServer(context, callbacks);
         if(server==null)throw new IOException("Could not start Bluetooth LE.");
         BluetoothGattService service=new BluetoothGattService(SERVICE,BluetoothGattService.SERVICE_TYPE_PRIMARY);
         service.addCharacteristic(new BluetoothGattCharacteristic(INFO,BluetoothGattCharacteristic.PROPERTY_READ,BluetoothGattCharacteristic.PERMISSION_READ));
@@ -122,7 +122,7 @@ final class NearbyRadio implements AutoCloseable {
         service.addCharacteristic(tx);
         if(!server.addService(service))throw new IOException("Could not register F1rth's Bluetooth service.");
     }
-    private void retireServer() {
+    void retireServer() {
         // Android gives no operation ID in onNotificationSent. A fresh registration /
         // callback generation is the ownership barrier between responder sessions.
         serverGeneration++; ready=false;
@@ -141,9 +141,25 @@ final class NearbyRadio implements AutoCloseable {
     private void connectionTimeout() {
         if (pendingPeer != null || client != null && !clientReady) connectionFailed("Chat request could not connect. Refresh nearby peers and try again.");
     }
-    private void connectionFailed(String message) {
+    void connectionFailed(String message) {
         main.removeCallbacks(clientTimeout); cancelConnect(); resumeDiscovery(); listener.error(message);
     }
+    State state() {
+        if (closed) return State.CLOSED;
+        GattPipe sp = serverPipe, cp = clientPipe;
+        if (sp != null) return sp.ended.get() ? State.CLOSING : State.CONNECTED;
+        if (cp != null) {
+            if (cp.ended.get()) return State.CLOSING;
+            if (clientReady) return State.CONNECTED;
+        }
+        if (client != null) return State.CONNECTING;
+        if (pendingPeer != null) return State.RESOLVING_PEER;
+        return availableNow() ? State.DISCOVERING : State.OFF;
+    }
+    BluetoothGattServerCallback newServerCallbacksForTest(long generation) { return new ServerCallbacks(generation); }
+    boolean hasPendingScanCallback() { return main.hasCallbacks(scanWindow); }
+    boolean hasPendingClientTimeout() { return main.hasCallbacks(clientTimeout); }
+    GattPipe newPipeForTest(BluetoothDevice d, boolean initiator) { return new GattPipe(d, initiator, main, pipeTransport); }
     private boolean availableNow() { return available && SystemClock.elapsedRealtime() < availabilityDeadline; }
     boolean busy() { return serverPipe != null || clientPipe != null || client != null || pendingPeer != null; }
     void connect(Peer peer) throws IOException {
@@ -167,7 +183,7 @@ final class NearbyRadio implements AutoCloseable {
         }
     }
     private void openClient(BluetoothDevice device) {
-        main.removeCallbacks(clientTimeout); stopScan(); pendingPeer=null;
+        main.removeCallbacks(clientTimeout); stopScan(); pendingPeer=null; clientServicesDiscovered=false;
         try {
             client=device.connectGatt(context,false,clientCallback,BluetoothDevice.TRANSPORT_LE);
             if(client==null) { connectionFailed("Could not request this phone."); return; }
@@ -178,7 +194,7 @@ final class NearbyRadio implements AutoCloseable {
         main.removeCallbacks(clientTimeout);
         if(pendingPeer!=null) { pendingPeer=null; stopScan(); resumeDiscovery(); }
         if (clientPipe != null) clientPipe.close();
-        else if (client != null) { BluetoothGatt old=client; client=null; try { old.disconnect(); old.close(); } catch(SecurityException ignored) { } resumeDiscovery(); }
+        else if (client != null) { BluetoothGatt old=client; client=null; clientServicesDiscovered=false; try { old.disconnect(); old.close(); } catch(SecurityException ignored) { } resumeDiscovery(); }
     }
     void stopNearby() {
         available = false; main.removeCallbacks(scanWindow); main.removeCallbacks(scanEnd); main.removeCallbacks(rotate); main.removeCallbacks(resumeAdvertising);
@@ -428,13 +444,13 @@ final class NearbyRadio implements AutoCloseable {
             if (!valid) { if (response) server.sendResponse(d, request, BluetoothGatt.GATT_FAILURE, 0, null); server.cancelConnection(d); return; }
             serverDevices.add(d.getAddress());
             Runnable idle = idleConnections.remove(d.getAddress()); if (idle != null) main.removeCallbacks(idle);
-            serverPipe = new Pipe(d, false); serverPipe.mtu = mtus.getOrDefault(d.getAddress(), 23);
+            serverPipe = new GattPipe(d, false, main, pipeTransport); serverPipe.mtu = mtus.getOrDefault(d.getAddress(), 23);
             server.sendResponse(d, request, BluetoothGatt.GATT_SUCCESS, 0, null);
             pauseAdvertising(); stopScan(); listener.incoming(serverPipe);
         }); }
         @Override public void onCharacteristicWriteRequest(BluetoothDevice d, int request, BluetoothGattCharacteristic c,
                 boolean prepared, boolean response, int offset, byte[] value) {
-            Pipe sourcePipe=serverPipe;
+            GattPipe sourcePipe=serverPipe;
             if(!current())return;
             if(writeCallbacksPending.incrementAndGet()>64) {
                 writeCallbacksPending.decrementAndGet();
@@ -444,7 +460,7 @@ final class NearbyRadio implements AutoCloseable {
             main.post(() -> {
                 try {
                     if(!current() || server==null)return;
-                    Pipe p=serverPipe;
+                    GattPipe p=serverPipe;
                     boolean valid=p!=null && p.device.equals(d) && RX.equals(c.getUuid()) && !prepared && response && offset==0 && p.offer(value);
                     if(!valid && p!=null && p.device.equals(d))p.close();
                     if(response)server.sendResponse(d,request,valid ? BluetoothGatt.GATT_SUCCESS : BluetoothGatt.GATT_FAILURE,0,null);
@@ -455,7 +471,7 @@ final class NearbyRadio implements AutoCloseable {
         @Override public void onExecuteWrite(BluetoothDevice d, int request, boolean execute) { main.post(() -> { if (current() && server != null) server.sendResponse(d, request, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, null); }); }
         @Override public void onNotificationSent(BluetoothDevice d,int status) {
             // Serialize callback ownership with retirement/new registration on main.
-            main.post(() -> { if(!current())return; Pipe p=serverPipe; if(p!=null && p.device.equals(d))p.sent(status); });
+            main.post(() -> { if(!current())return; GattPipe p=serverPipe; if(p!=null && p.device.equals(d))p.sent(status); });
         }
     }
     private final BluetoothGattCallback clientCallback = new BluetoothGattCallback() {
@@ -473,14 +489,15 @@ final class NearbyRadio implements AutoCloseable {
             if (g != client) return;
             BluetoothGattService s = g.getService(SERVICE);
             if (status != BluetoothGatt.GATT_SUCCESS || s == null || s.getCharacteristic(RX) == null || s.getCharacteristic(TX) == null) { cancelConnect(); listener.error("This peer doesn't support F1rth 0.3 PQ. Update both phones."); return; }
+            clientServicesDiscovered = true;
             if (!g.requestMtu(185)) subscribe(g, 23);
         }); }
-        @Override public void onMtuChanged(BluetoothGatt g, int mtu, int status) { main.post(() -> { if (g == client && clientPipe == null) subscribe(g, status == BluetoothGatt.GATT_SUCCESS ? mtu : 23); }); }
+        @Override public void onMtuChanged(BluetoothGatt g, int mtu, int status) { main.post(() -> { if (g == client && clientServicesDiscovered && clientPipe == null) subscribe(g, status == BluetoothGatt.GATT_SUCCESS ? mtu : 23); }); }
         private void subscribe(BluetoothGatt g, int mtu) {
             BluetoothGattCharacteristic c = g.getService(SERVICE).getCharacteristic(TX);
             BluetoothGattDescriptor descriptor = c.getDescriptor(CCCD);
             if (descriptor == null || !g.setCharacteristicNotification(c, true)) { connectionFailed("This peer cannot accept a chat subscription."); return; }
-            clientPipe = new Pipe(g.getDevice(), true); clientPipe.mtu = Math.min(517, Math.max(23, mtu));
+            clientPipe = new GattPipe(g.getDevice(), true, main, pipeTransport); clientPipe.mtu = Math.min(517, Math.max(23, mtu));
             Runnable idle = idleConnections.remove(g.getDevice().getAddress()); if (idle != null) main.removeCallbacks(idle);
             descriptor.setValue(BluetoothGattDescriptor.ENABLE_INDICATION_VALUE);
             if (!g.writeDescriptor(descriptor)) { cancelConnect(); listener.error("Could not request this phone."); }
@@ -494,130 +511,56 @@ final class NearbyRadio implements AutoCloseable {
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) { changed(g, c, c.getValue()); }
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value) { changed(g, c, value); }
         private void changed(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value) {
-            Pipe p = clientPipe;
+            GattPipe p = clientPipe;
             if (g == client && p != null && TX.equals(c.getUuid()) && !p.offer(value)) p.close();
         }
-        @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int status) { Pipe p = clientPipe; if (g == client && p != null && RX.equals(c.getUuid())) p.sent(status); }
+        @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int status) { GattPipe p = clientPipe; if (g == client && p != null && RX.equals(c.getUuid())) p.sent(status); }
     };
-    final class Pipe implements AutoCloseable {
-        final BluetoothDevice device;
-        final boolean initiator;
-        volatile int mtu = 23;
-        final AtomicBoolean ended = new AtomicBoolean();
-        private final byte[] queue = new byte[16384];
-        private int head, length;
-        private long handshakeDataAt;
-        private boolean handshakeReading;
-        private CompletableFuture<Void> pending;
-        synchronized void handshakeReading(boolean enabled) { handshakeReading=enabled; handshakeDataAt=SystemClock.elapsedRealtime(); notifyAll(); }
-        Pipe(BluetoothDevice d, boolean initiator) { this.device = d; this.initiator = initiator; }
-        String address() { return device.getAddress(); }
-        synchronized boolean offer(byte[] bytes) {
-            if (ended.get() || bytes == null || bytes.length == 0 || bytes.length > 512) return false;
-            // GATT connection lifetime can be shared with metadata probes. Explicit CLOSE ends
-            // this logical stream even when Android retains the underlying physical BLE link.
-            if (bytes.length == 1 && bytes[0] == 1) { close(false); return true; }
-            if (bytes[0] != 0 || bytes.length < 2 || bytes.length-1 > queue.length-length) return false;
-            for (int i=1;i<bytes.length;i++) { queue[(head+length)%queue.length] = bytes[i]; length++; }
-            handshakeDataAt=SystemClock.elapsedRealtime(); notifyAll(); return true;
+    private final GattPipe.Transport pipeTransport = new GattPipe.Transport() {
+        @Override public boolean isActive(GattPipe pipe) {
+            return !closed && (clientPipe == pipe || serverPipe == pipe);
         }
-        final InputStream input = new InputStream() {
-            @Override public int read() throws IOException { byte[] b = new byte[1]; return read(b,0,1) < 0 ? -1 : b[0] & 255; }
-            @Override public int read(byte[] b, int off, int count) throws IOException {
-                if (count == 0) return 0;
-                synchronized (Pipe.this) {
-                    while(length==0 && !ended.get())try {
-                        if(handshakeReading) {
-                            long remaining=15000-(SystemClock.elapsedRealtime()-handshakeDataAt);
-                            if(remaining<=0)throw new IOException("Handshake peer stopped sending data");
-                            Pipe.this.wait(remaining);
-                        } else Pipe.this.wait();
-                    } catch(InterruptedException e) { Thread.currentThread().interrupt(); throw new InterruptedIOException(); }
-                    if (ended.get()) return -1;
-                    int n = Math.min(count, length);
-                    for (int i = 0; i < n; i++) { b[off+i] = queue[head]; queue[head] = 0; head = (head+1)%queue.length; }
-                    length -= n; return n;
+        @Override public boolean sendChunk(GattPipe pipe, byte[] chunk) {
+            if (closed) return false;
+            if (pipe.initiator) {
+                BluetoothGatt g = client;
+                BluetoothGattService s = g == null ? null : g.getService(SERVICE);
+                BluetoothGattCharacteristic c = s == null ? null : s.getCharacteristic(RX);
+                if (c == null) return false;
+                c.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+                c.setValue(chunk);
+                return g.writeCharacteristic(c);
+            }
+            if (server == null || tx == null) return false;
+            tx.setValue(chunk);
+            return server.notifyCharacteristicChanged(pipe.device, tx, true);
+        }
+        @Override public void onClosed(GattPipe pipe) { listener.closed(pipe); }
+        @Override public void closeTransport(GattPipe pipe) {
+            if (clientPipe == pipe) {
+                clientPipe = null;
+                clientServicesDiscovered = false;
+                if (client != null) {
+                    try { client.disconnect(); client.close(); } catch (SecurityException ignored) { }
+                    client = null;
                 }
             }
-        };
-        final OutputStream output = new OutputStream() {
-            @Override public void write(int value) throws IOException { write(new byte[]{(byte) value}, 0, 1); }
-            @Override public void write(byte[] bytes, int off, int count) throws IOException {
-                for (int sent = 0; sent < count;) {
-                    int n = Math.min(Math.min(mtu-4, 180), count-sent);
-                    byte[] chunk = new byte[n+1];
-                    System.arraycopy(bytes,off+sent,chunk,1,n); // Leading 0 = DATA; singleton {1} = CLOSE.
-                    CompletableFuture<Void> task = new CompletableFuture<>();
-                    synchronized (Pipe.this) {
-                        if (ended.get() || pending != null) throw new IOException("Bluetooth stream is closed or busy");
-                        pending = task;
-                    }
-                    main.post(() -> {
-                        if (ended.get()) { task.completeExceptionally(new IOException("Bluetooth disconnected")); return; }
-                        try {
-                            boolean ok;
-                            if (initiator) {
-                                BluetoothGatt g = client;
-                                BluetoothGattCharacteristic c = g == null ? null : g.getService(SERVICE).getCharacteristic(RX);
-                                if (c == null) ok = false;
-                                else { c.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT); c.setValue(chunk); ok = g.writeCharacteristic(c); }
-                            } else {
-                                if (server == null || tx == null) ok = false;
-                                else { tx.setValue(chunk); ok = server.notifyCharacteristicChanged(device, tx, true); }
-                            }
-                            if (!ok) task.completeExceptionally(new IOException("Bluetooth write failed"));
-                        } catch (SecurityException | IllegalStateException e) { task.completeExceptionally(e); }
-                    });
-                    try {
-                        task.get(10, TimeUnit.SECONDS);
-                        synchronized(Pipe.this) { if(handshakeReading)handshakeDataAt=SystemClock.elapsedRealtime(); }
-                    }
-                    catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new InterruptedIOException(); }
-                    catch (ExecutionException | TimeoutException e) { throw new IOException("Bluetooth write timed out or failed", e); }
-                    finally { synchronized (Pipe.this) { if (pending == task) pending = null; } }
-                    sent += n;
-                }
-            }
-        };
-        synchronized void sent(int status) {
-            if (pending == null) return;
-            if (status == BluetoothGatt.GATT_SUCCESS) pending.complete(null);
-            else pending.completeExceptionally(new IOException("Bluetooth transmission failed"));
-        }
-        @Override public void close() { close(true); }
-        private void close(boolean informPeer) {
-            if (!ended.compareAndSet(false, true)) return;
-            synchronized (this) { Arrays.fill(queue, (byte) 0); length = 0; if (pending != null) pending.completeExceptionally(new IOException("Bluetooth disconnected")); notifyAll(); }
-            main.post(() -> listener.closed(this));
-            if (informPeer) main.post(() -> closeSignal(0)); else main.postDelayed(this::closeTransport,200);
-        }
-        private void closeSignal(int attempt) {
-            if (clientPipe != this && serverPipe != this) return;
-            boolean queued = false;
-            try {
-                if (!closed && initiator && client != null && client.getService(SERVICE) != null) {
-                    BluetoothGattCharacteristic c = client.getService(SERVICE).getCharacteristic(RX);
-                    c.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT); c.setValue(new byte[]{1}); queued = client.writeCharacteristic(c);
-                } else if (!closed && !initiator && server != null && tx != null) {
-                    tx.setValue(new byte[]{1}); queued = server.notifyCharacteristicChanged(device,tx,true);
-                }
-            } catch (SecurityException | IllegalStateException ignored) { }
-            if (!queued && attempt < 10 && !closed) main.postDelayed(() -> closeSignal(attempt+1),100);
-            else main.postDelayed(this::closeTransport,200);
-        }
-        private void closeTransport() {
-            if (clientPipe == this) { clientPipe = null; if (client != null) { try { client.disconnect(); client.close(); } catch (SecurityException ignored) { } client = null; } }
-            if (serverPipe == this) {
-                serverPipe=null;
-                if(server!=null)try { server.cancelConnection(device); } catch(SecurityException ignored) { }
+            if (serverPipe == pipe) {
+                serverPipe = null;
+                if (server != null) try { server.cancelConnection(pipe.device); } catch (SecurityException ignored) { }
                 retireServer();
             }
             resumeDiscovery();
         }
-    }
+    };
     @Override public void close() {
+        // Send a best-effort synchronous CLOSE before clearing pending callbacks and tearing down GATT.
+        GattPipe sp = serverPipe, cp = clientPipe;
+        if (sp != null) sp.sendImmediateCloseBestEffort();
+        if (cp != null) cp.sendImmediateCloseBestEffort();
         closed = true; stopNearby(); main.removeCallbacksAndMessages(null);
-        if (serverPipe != null) serverPipe.close(); if (clientPipe != null) clientPipe.close();
+        if (sp != null) sp.close(); if (cp != null) cp.close();
+        clientServicesDiscovered = false;
         if (client != null) { try { client.disconnect(); client.close(); } catch (SecurityException ignored) { } client = null; }
         retireServer();
     }

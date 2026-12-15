@@ -48,17 +48,17 @@ final class BluetoothLink {
     boolean pendingRequest() { Session s = current; return s != null && !s.started.get() && !s.closed.get(); }
     boolean conversationReady() { Session s=current; return s!=null && s.ready.get() && !s.closed.get(); }
     void cancelUnready() { Session s=current; if(s!=null && !s.ready.get())s.end("Nearby mode stopped. Pending conversation canceled. Messages cleared."); }
-    void incoming(NearbyRadio.Pipe pipe, String name) {
+    void incoming(GattPipe pipe, String name) {
         if (current != null) { pipe.close(); return; }
         Session s = new Session(pipe); current = s;
         s.deadline = timer.schedule(() -> s.end("Chat request expired."), 30, TimeUnit.SECONDS);
         post(s, () -> listener.incoming(name));
     }
-    void connected(NearbyRadio.Pipe pipe) {
+    void connected(GattPipe pipe) {
         if (current != null) { pipe.close(); return; }
         Session s = new Session(pipe); current = s; s.start();
     }
-    boolean transportClosed(NearbyRadio.Pipe pipe) {
+    boolean transportClosed(GattPipe pipe) {
         Session s = current;
         if (s == null || s.pipe != pipe) return false;
         s.end("Peer left. Messages cleared."); return true;
@@ -101,7 +101,7 @@ final class BluetoothLink {
     }
     interface Work { void run() throws Exception; }
     private final class Session {
-        final NearbyRadio.Pipe pipe;
+        final GattPipe pipe;
         final AtomicBoolean closed = new AtomicBoolean(), started = new AtomicBoolean(), ready = new AtomicBoolean();
         final AtomicInteger uiPending = new AtomicInteger();
         final SendLedger ledger = new SendLedger(MAX_IN_FLIGHT_SENDS);
@@ -112,7 +112,7 @@ final class BluetoothLink {
         final HeartbeatWatch liveness=new HeartbeatWatch();
         final ReceiptOrder receiptOrder=new ReceiptOrder();
         final Object readyLock=new Object();
-        Session(NearbyRadio.Pipe pipe) { this.pipe = pipe; }
+        Session(GattPipe pipe) { this.pipe = pipe; }
         void start() {
             if (!started.compareAndSet(false, true) || closed.get()) return;
             if (deadline != null) deadline.cancel(false);
