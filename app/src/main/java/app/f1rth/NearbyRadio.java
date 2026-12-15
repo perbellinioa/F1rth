@@ -49,15 +49,18 @@ final class NearbyRadio implements AutoCloseable {
     private final BluetoothAdapter adapter;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final SecureRandom random = new SecureRandom();
     private volatile BluetoothGattServer server;
     private volatile long serverGeneration;
     private ServerCallbacks serverCallbacks;
     private BluetoothGattCharacteristic tx;
     private BluetoothLeAdvertiser advertiser;
     private BluetoothLeScanner scanner;
+    private ScanCallback activeScanCallback;
+    private long scanGeneration;
     private AdvertisingSetCallback advertiseCallback;
     private AdvertisingSet advertisingSet;
-    private boolean available, ready, advertising, scanning;
+    private boolean available, ready, advertising, scanning, foregroundUi;
     private volatile boolean closed;
     private boolean clientReady;
     private String handle = "nearby";
@@ -78,7 +81,22 @@ final class NearbyRadio implements AutoCloseable {
     private final Runnable resumeAdvertising = this::beginAdvertising;
     private final Runnable probeTimeout = this::finishProbe;
     private final Runnable clientTimeout = this::connectionTimeout;
-    private final Runnable scanEnd = () -> { stopScan(); if (available) main.postDelayed(scanWindow, 10000); };
+    private final Runnable scanEnd = () -> {
+        stopScan();
+        if (availableNow() && !closed) main.postDelayed(scanWindow, foregroundUi ? 3000 : 12000);
+    };
+
+    void setForegroundUi(boolean foreground) {
+        if (foregroundUi == foreground) return;
+        foregroundUi = foreground;
+        if (foreground && availableNow() && !closed && !busy()) {
+            // Immediately upgrade an idle or background low-power scan to foreground balanced mode.
+            if (scanning) stopScan();
+            main.removeCallbacks(scanWindow);
+            main.removeCallbacks(scanEnd);
+            main.post(scanWindow);
+        }
+    }
 
     NearbyRadio(Context context, Listener listener) {
         this.context = context; this.listener = listener;
@@ -90,7 +108,7 @@ final class NearbyRadio implements AutoCloseable {
         if (deadline <= SystemClock.elapsedRealtime()) throw new IOException("Nearby window has ended.");
         handle = Identity.handle(name); availabilityDeadline = deadline; available = true;
         if(server==null)openServer();
-        else if(ready)resumeDiscovery();
+        else if(ready && !busy())resumeDiscovery();
     }
     private void openServer() throws IOException {
         serverCallbacks=new ServerCallbacks(++serverGeneration);
@@ -139,9 +157,11 @@ final class NearbyRadio implements AutoCloseable {
         scanner=adapter.getBluetoothLeScanner();
         if (scanner == null) { pendingPeer=null; resumeDiscovery(); throw new IOException("Bluetooth scanner unavailable"); }
         try {
-            scanner.startScan(Collections.singletonList(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(SERVICE)).build()),
-                    new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),scanCallback);
-            scanning=true; main.postDelayed(clientTimeout,15000);
+            if (!startScanWithMode(ScanSettings.SCAN_MODE_LOW_LATENCY)) {
+                pendingPeer = null;
+                throw new IOException("Bluetooth scanner unavailable");
+            }
+            main.postDelayed(clientTimeout,15000);
         } catch(SecurityException | IllegalStateException e) {
             pendingPeer=null; resumeDiscovery(); throw new IOException("Discovery refresh could not start",e);
         }
@@ -166,7 +186,7 @@ final class NearbyRadio implements AutoCloseable {
         probes.clear(); probed.clear(); finishProbe(); stopScan(); stopAdvertising();
     }
     private AdvertiseData discoveryToken() {
-        byte[] token = new byte[8]; new SecureRandom().nextBytes(token);
+        byte[] token = new byte[8]; random.nextBytes(token);
         return new AdvertiseData.Builder().addServiceData(new ParcelUuid(SERVICE),token).build();
     }
     private int advertisingDuration() {
@@ -238,49 +258,71 @@ final class NearbyRadio implements AutoCloseable {
             // Some controllers silently disable a connectable set after a connection; keep
             // the same set/address, but explicitly renew its bounded enabled state.
             advertising=false; beginAdvertising();
+            // beginAdvertising() may synchronously stop Nearby if the window expired or failed.
+            if (!availableNow() || closed || busy()) return;
             try {
-                scanner = adapter.getBluetoothLeScanner();
-                if (scanner == null) { listener.unavailable("Bluetooth scanning is unavailable."); return; }
                 if (!scanning) {
-                    scanner.startScan(Collections.singletonList(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(SERVICE)).build()),
-                            new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build(), scanCallback);
-                    scanning = true;
+                    int mode = foregroundUi ? ScanSettings.SCAN_MODE_BALANCED : ScanSettings.SCAN_MODE_LOW_POWER;
+                    if (!startScanWithMode(mode)) return;
                 }
-                main.removeCallbacks(scanEnd); main.postDelayed(scanEnd, 5000);
+                main.removeCallbacks(scanEnd); main.postDelayed(scanEnd, foregroundUi ? 6000 : 5000);
             } catch (SecurityException | IllegalStateException e) { listener.unavailable("Bluetooth scanning stopped. Check Nearby devices permission."); }
         } else main.postDelayed(scanWindow, 5000);
     }
+    private boolean startScanWithMode(int mode) {
+        stopScan();
+        scanner = adapter.getBluetoothLeScanner();
+        if (scanner == null) { listener.unavailable("Bluetooth scanning is unavailable."); return false; }
+        long gen = ++scanGeneration;
+        ScanCallback cb = createScanCallback(gen);
+        activeScanCallback = cb;
+        scanner.startScan(Collections.singletonList(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(SERVICE)).build()),
+                new ScanSettings.Builder().setScanMode(mode).build(), cb);
+        scanning = true;
+        return true;
+    }
     private void stopScan() {
-        try { if (scanner != null && scanning) scanner.stopScan(scanCallback); } catch (SecurityException | IllegalStateException ignored) { }
+        scanGeneration++;
+        ScanCallback previous = activeScanCallback;
+        activeScanCallback = null;
+        try { if (scanner != null && scanning && previous != null) scanner.stopScan(previous); } catch (SecurityException | IllegalStateException ignored) { }
         scanning = false;
     }
-    private final ScanCallback scanCallback = new ScanCallback() {
-        @Override public void onScanResult(int type, ScanResult result) {
-            if (scanPending.incrementAndGet() > 64) { scanPending.decrementAndGet(); return; }
-            main.post(() -> {
-                try {
-                    if (!availableNow() || closed) return;
-                    ScanRecord record=result.getScanRecord();
-                    byte[] token=record==null ? null : record.getServiceData(new ParcelUuid(SERVICE));
-                    if(token==null || token.length!=8) return;
-                    if(pendingPeer!=null) {
-                        // Tokens rotate independently of a still-current private address. Both
-                        // are convenience locators only; Noise/pinned keys grant identity trust.
-                        if(Arrays.equals(token,pendingPeer.token) || result.getDevice().getAddress().equals(pendingPeer.address())) openClient(result.getDevice());
-                        return;
-                    }
-                    if(busy())return;
-                    BluetoothDevice d = result.getDevice(); String id=Identity.hex(token); long now = SystemClock.elapsedRealtime();
-                    Long previous = probed.get(id);
-                    if (previous != null && now - previous < 45000) return;
-                    if (probes.size() >= 16) return;
-                    probed.put(id, now); while (probed.size() > 64) probed.remove(probed.keySet().iterator().next());
-                    probes.add(new Candidate(d,token)); nextProbe();
-                } finally { scanPending.decrementAndGet(); }
-            });
-        }
-        @Override public void onScanFailed(int error) { main.post(() -> listener.unavailable("Could not scan for F1rth (Bluetooth error " + error + ").")); }
-    };
+    private ScanCallback createScanCallback(long generation) {
+        return new ScanCallback() {
+            @Override public void onScanResult(int type, ScanResult result) {
+                if (scanPending.incrementAndGet() > 64) { scanPending.decrementAndGet(); return; }
+                main.post(() -> {
+                    try {
+                        if (generation != scanGeneration || !availableNow() || closed) return;
+                        ScanRecord record=result.getScanRecord();
+                        byte[] token=record==null ? null : record.getServiceData(new ParcelUuid(SERVICE));
+                        if(token==null || token.length!=8) return;
+                        if(pendingPeer!=null) {
+                            // Tokens rotate independently of a still-current private address. Both
+                            // are convenience locators only; Noise/pinned keys grant identity trust.
+                            if(Arrays.equals(token,pendingPeer.token) || result.getDevice().getAddress().equals(pendingPeer.address())) openClient(result.getDevice());
+                            return;
+                        }
+                        if(busy())return;
+                        BluetoothDevice d = result.getDevice(); String id=Identity.hex(token); long now = SystemClock.elapsedRealtime();
+                        Long previous = probed.get(id);
+                        if (previous != null && now - previous < 45000) return;
+                        if (probes.size() >= 16) return;
+                        probed.put(id, now); while (probed.size() > 64) probed.remove(probed.keySet().iterator().next());
+                        probes.add(new Candidate(d,token)); nextProbe();
+                    } finally { scanPending.decrementAndGet(); }
+                });
+            }
+            @Override public void onScanFailed(int error) {
+                main.post(() -> {
+                    if (generation != scanGeneration || !availableNow() || closed) return;
+                    scanning = false; activeScanCallback = null;
+                    listener.unavailable("Could not scan for F1rth (Bluetooth error " + error + ").");
+                });
+            }
+        };
+    }
     private void nextProbe() {
         if (probe != null || probes.isEmpty() || !availableNow() || busy()) return;
         probeCandidate=probes.removeFirst(); BluetoothDevice d=probeCandidate.device;

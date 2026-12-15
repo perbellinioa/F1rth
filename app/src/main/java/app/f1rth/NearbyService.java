@@ -97,12 +97,13 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
     void attach(Ui listener) {
         if (ui != null && ui != listener) disconnect();
         ui = listener;
+        if (radio != null) radio.setForegroundUi(true);
         if (active && SystemClock.elapsedRealtime() >= expires) stopNearby();
         if (error != null) ui.nearbyError(error); ui.nearbyChanged();
         notifications().cancel(REQUEST);
         if (link != null && link.pendingRequest()) ui.incoming(requestName == null ? "Nearby F1rth peer" : requestName);
     }
-    void detach(Ui listener) { if (ui == listener) { ui = null; disconnect(); } }
+    void detach(Ui listener) { if (ui == listener) { ui = null; if (radio != null) radio.setForegroundUi(false); disconnect(); } }
     IdentityStore.Snapshot identitySnapshot() { return store == null ? null : store.snapshot(); }
     boolean identityLoading() { return !identityLoaded; }
     void saveHandleAndStart(String handle, int minutes, boolean alerts) {
@@ -147,6 +148,7 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
     boolean busy() { return link != null && link.busy() || radio != null && radio.busy(); }
     int remainingMinutes() { return Math.max(0, (int) Math.ceil((expires-SystemClock.elapsedRealtime()) / 60000.0)); }
     List<NearbyRadio.Peer> peers() { prune(); return new ArrayList<>(peers.values()); }
+    NearbyRadio.Peer peerById(String id) { prune(); return peers.get(id); }
     private void prune() { long now = SystemClock.elapsedRealtime(); peers.values().removeIf(peer -> now-peer.seen > 90000); }
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         if (intent == null || STOP.equals(intent.getAction())) { pendingStart = null; stopNearby(); return START_NOT_STICKY; }
