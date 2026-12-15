@@ -10,6 +10,7 @@ import app.f1rth.core.SecureChannel;
 import app.f1rth.core.Identity;
 import app.f1rth.core.PqIdentity;
 import app.f1rth.core.TrustPolicy;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.io.*;
 import java.util.concurrent.*;
@@ -27,6 +28,15 @@ public final class SmokeRunner extends OverlayProbeRunner {
         if (v instanceof TextView && ((TextView)v).getText().toString().contains(text)) return true;
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup)v).getChildCount(); i++) if (contains(((ViewGroup)v).getChildAt(i), text)) return true;
         return false;
+    }
+    private ListView findListView(View root) {
+        ArrayDeque<View> queue = new ArrayDeque<>(); queue.add(root);
+        while (!queue.isEmpty()) {
+            View v = queue.removeFirst();
+            if (v instanceof ListView) return (ListView) v;
+            if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) queue.add(((ViewGroup) v).getChildAt(i));
+        }
+        return null;
     }
     private View find(View v, String exact) {
         if (v instanceof TextView && ((TextView)v).getText().toString().equals(exact)) return v;
@@ -119,15 +129,54 @@ public final class SmokeRunner extends OverlayProbeRunner {
                 check(draft.getImportantForAutofill() == View.IMPORTANT_FOR_AUTOFILL_NO, "Draft excluded from autofill");
                 char[] longDraft = new char[700]; Arrays.fill(longDraft,'x'); draft.setText(new String(longDraft));
                 check(draft.getText().length() == 700, "Four visible editor lines do not truncate long native drafts");
-                draft.setText("new unsent draft"); activity.sent(2, "previous submitted message");
+                draft.setText("new unsent draft"); activity.sent(0, 2, "previous submitted message");
                 check(draft.getText().toString().equals("new unsent draft"), "Sent callback cannot erase a newer draft");
                 check(draft.isEnabled(), "Composer stays enabled while callbacks arrive");
+                // Clicking Send while no session is ready must preserve the draft untouched.
+                activity.findViewById(R.id.send_message).performClick();
+                check(draft.getText().toString().equals("new unsent draft"), "Rejected Send preserves draft");
                 draft.setText(""); activity.delivered(2);
-                activity.received("Kitchen tea? 👋"); activity.sent(1, "On my way!"); activity.delivered(1);
+                activity.received("Kitchen tea? 👋"); activity.sent(0, 1, "On my way!"); activity.delivered(1);
+            });
+            // Let the recycling ListView complete its layout pass before asserting rendered bubbles.
+            waitForIdleSync();
+            runOnMainSync(() -> {
+                View view = activity.getWindow().getDecorView();
                 check(contains(view, "Kitchen tea? 👋"), "Incoming bubble");
                 check(contains(view, "On my way!"), "Outgoing bubble"); check(contains(view, "Delivered"), "Receipt rendering");
                 for (int i = 0; i < 210; i++) activity.received("bounded " + i);
+            });
+            waitForIdleSync();
+            runOnMainSync(() -> {
+                View view = activity.getWindow().getDecorView();
+                ListView list = null;
+                ArrayDeque<View> queue = new ArrayDeque<>(); queue.add(view);
+                while (!queue.isEmpty()) {
+                    View v = queue.removeFirst();
+                    if (v instanceof ListView) { list = (ListView) v; break; }
+                    if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) queue.add(((ViewGroup) v).getChildAt(i));
+                }
+                check(list != null && list.getAdapter().getCount() == app.f1rth.core.ChatLog.MAX_ENTRIES + list.getHeaderViewsCount(), "Adapter count bounded at 200 entries + header");
                 check(!contains(view, "bounded 0"), "Old messages evicted"); check(contains(view, "bounded 209"), "Latest message retained");
+                // Scroll up into history at the 200-row cap, then append a new message:
+                // viewport must stay anchored on the same stable message ID despite head eviction.
+                list.setSelectionFromTop(20 + list.getHeaderViewsCount(), 0);
+            });
+            waitForIdleSync();
+            final long[] anchoredId = new long[1];
+            runOnMainSync(() -> {
+                ListView list = findListView(activity.getWindow().getDecorView());
+                anchoredId[0] = list.getItemIdAtPosition(list.getFirstVisiblePosition());
+                // Two back-to-back appends at the 200-row cap before layout must keep the exact same anchor.
+                activity.received("after scroll up 1");
+                activity.received("after scroll up 2");
+            });
+            waitForIdleSync();
+            runOnMainSync(() -> {
+                View view = activity.getWindow().getDecorView();
+                ListView list = findListView(view);
+                check(list.getItemIdAtPosition(list.getFirstVisiblePosition()) == anchoredId[0], "Viewport stays anchored on same message ID during head eviction at cap");
+                check(contains(view, "New messages"), "Jump-to-latest pill appears when incoming message arrives while scrolled up");
                 activity.ended("Test ended"); view = activity.getWindow().getDecorView();
                 check(contains(view, "Test ended"), "Disconnect status"); check(!contains(view, "Kitchen tea?"), "Messages cleared");
             });

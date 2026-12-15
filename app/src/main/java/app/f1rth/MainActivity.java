@@ -26,17 +26,18 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
     private F1rthUi palette;
     private NearbyService service;
     private boolean bound, foreground, chatting, waiting, updatingSwitch;
-    private LinearLayout root, devices, bubbles;
-    private ScrollView messages;
+    private LinearLayout root, devices;
+    private ListView messages;
+    private ChatListAdapter chatAdapter;
+    private final ChatLog chatLog = new ChatLog();
+    private Button jumpLatest;
     private TextView status, availabilityTitle, availabilityDetail, count, headerTrust;
     private Switch availabilitySwitch;
     private EditText input;
-    private ImageButton send;
     private Button verifyButton;
     private AlertDialog dialog;
     private BluetoothLink.Info session;
     private String peer = "Nearby peer", homeNote = "";
-    private final Map<Long, TextView> receipts = new HashMap<>();
     private final ServiceConnection connection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             if (!foreground) return;
@@ -87,7 +88,7 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         setContentView(root); root.requestApplyInsets();
     }
     private void home(String note) {
-        dismissDialog(); receipts.clear(); chatting = false; waiting = false; session = null; homeNote = note;
+        dismissDialog(); chatLog.clear(); chatting = false; waiting = false; session = null; homeNote = note;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); base();
         LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
         ImageView brand = icon("f1rth",palette.clay,36); brand.setBackground(shape(palette.peach,12,false)); brand.setPadding(dp(5),dp(5),dp(5),dp(5)); header.addView(brand);
@@ -276,50 +277,147 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         if (!inChat) { dialog.setCanceledOnTouchOutside(false); dialog.setOnCancelListener(d -> service.disconnect()); }
     }
     @Override public void ready(BluetoothLink.Info info) {
-        dismissDialog(); receipts.clear(); session = info; if (info != null) peer = "@"+info.handle; chatting = true; waiting = false; base();
+        dismissDialog(); chatLog.clear(); session = info; if (info != null) peer = "@"+info.handle; chatting = true; waiting = false; base();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL); header.addView(iconButton("back","End conversation",this::confirmEnd));
         LinearLayout person = column(); TextView title = text(peer,20,palette.ink); title.setTypeface(null,Typeface.BOLD); person.addView(title);
         headerTrust = text(info != null && info.verified ? "Verified contact · direct Bluetooth · hybrid PQ" : "Encrypted · identity not verified · hybrid PQ",11,info != null && info.verified ? palette.sageInk : palette.clay); add(person,headerTrust,4); header.addView(person,new LinearLayout.LayoutParams(0,-2,1)); header.addView(iconButton("close","End conversation",this::confirmEnd)); root.addView(header);
         verifyButton = button(info != null && info.verified ? "View connection identity" : "Verify identity",false,() -> codeSheet(true)); verifyButton.setTextSize(12); add(root,verifyButton,8);
-        messages = new ScrollView(this); messages.setFillViewport(true); bubbles = column(); messages.addView(bubbles); root.addView(messages,new LinearLayout.LayoutParams(-1,0,1));
-        TextView tip = text("Just between you two.\nMessages disappear when this session ends.\nLeaving the chat or locking your phone ends it.",12,palette.muted); tip.setGravity(Gravity.CENTER); tip.setPadding(dp(10),dp(18),dp(10),dp(22)); bubbles.addView(tip);
+
+        messages = new ListView(this);
+        messages.setDivider(null);
+        messages.setDividerHeight(0);
+        messages.setSelector(android.R.color.transparent);
+        messages.setStackFromBottom(false);
+        messages.setClipToPadding(false);
+        messages.setPadding(0, dp(4), 0, dp(8));
+        TextView tip = text("Just between you two.\nMessages disappear when this session ends.\nLeaving the chat or locking your phone ends it.",12,palette.muted);
+        tip.setGravity(Gravity.CENTER); tip.setPadding(dp(10),dp(18),dp(10),dp(22));
+        messages.addHeaderView(tip, null, false);
+        chatAdapter = new ChatListAdapter(this, palette, chatLog, peer);
+        messages.setAdapter(chatAdapter);
+        messages.setOnScrollListener(new AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(AbsListView view, int scrollState) { }
+            @Override public void onScroll(AbsListView view, int firstVisible, int visibleCount, int totalCount) {
+                if (jumpLatest != null && jumpLatest.getVisibility() == View.VISIBLE && isListAtBottom(view)) {
+                    jumpLatest.setVisibility(View.GONE);
+                }
+            }
+        });
+        root.addView(messages, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        // Placed between list and composer so it never obscures message text and keeps a 48dp touch target.
+        jumpLatest = button("↓ New messages", true, this::scrollToLatest);
+        jumpLatest.setTextSize(13);
+        jumpLatest.setVisibility(View.GONE);
+        add(root, jumpLatest, 6);
+
         LinearLayout composer = new LinearLayout(this); composer.setGravity(Gravity.CENTER_VERTICAL); composer.setPadding(dp(14),dp(5),dp(5),dp(5)); composer.setBackground(shape(palette.card,25,true));
         input = new EditText(this); input.setId(R.id.message_input); input.setSaveEnabled(false); input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO); input.setHint("Say something…"); input.setHintTextColor(palette.muted); input.setTextColor(palette.ink); input.setTextSize(16); input.setMaxLines(4); input.setBackgroundColor(android.graphics.Color.TRANSPARENT); input.setPadding(0,dp(8),dp(7),dp(8));
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING); input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4096)}); composer.addView(input,new LinearLayout.LayoutParams(0,-2,1));
-        send = iconButton("send","Send",this::sendMessage); send.setId(R.id.send_message); send.setImageDrawable(new F1rthUi.Icon("send",palette.onGreen)); send.setBackground(new RippleDrawable(ColorStateList.valueOf(palette.sage),shape(palette.green,24,false),null)); composer.addView(send); add(root,composer,8);
+        ImageButton sendButton = iconButton("send","Send",this::sendMessage); sendButton.setId(R.id.send_message); sendButton.setImageDrawable(new F1rthUi.Icon("send",palette.onGreen)); sendButton.setBackground(new RippleDrawable(ColorStateList.valueOf(palette.sage),shape(palette.green,24,false),null)); composer.addView(sendButton); add(root,composer,8);
         TextView foot = text("No saved history. Just this moment.",10,palette.muted); foot.setGravity(Gravity.CENTER); add(root,foot,8);
+    }
+    private boolean isListAtBottom(AbsListView list) {
+        return list == null || list.getCount() == 0 || !list.canScrollVertically(1);
+    }
+    private void scrollToLatest() {
+        ListView list = messages;
+        if (list == null) return;
+        if (jumpLatest != null) jumpLatest.setVisibility(View.GONE);
+        list.post(() -> {
+            if (messages != list) return;
+            int last = list.getCount() - 1;
+            if (last >= 0) list.setSelectionFromTop(last, -100000);
+        });
+    }
+    private void updateChat(boolean forceBottom, boolean incoming, Runnable mutate) {
+        ListView list = messages;
+        if (list == null || chatAdapter == null) {
+            mutate.run();
+            return;
+        }
+        // Read the anchor ID directly from the currently bound top row view so back-to-back
+        // appends before the next layout pass cannot shift the anchor even at the 200-row cap.
+        boolean followBottom = forceBottom || isListAtBottom(list);
+        long anchorLocalId = -1;
+        int anchorTop = 0;
+        if (!followBottom && list.getChildCount() > 0) {
+            View topChild = list.getChildAt(0);
+            anchorLocalId = ChatListAdapter.localIdOf(topChild);
+            if (anchorLocalId > 0) {
+                anchorTop = topChild.getTop() - list.getPaddingTop();
+            }
+        }
+        mutate.run();
+        chatAdapter.notifyDataSetChanged();
+        if (followBottom) {
+            scrollToLatest();
+        } else {
+            if (anchorLocalId > 0) {
+                int newIndex = chatLog.indexOfLocalId(anchorLocalId);
+                if (newIndex >= 0) {
+                    list.setSelectionFromTop(newIndex + list.getHeaderViewsCount(), anchorTop);
+                }
+            }
+            if (incoming && jumpLatest != null) jumpLatest.setVisibility(View.VISIBLE);
+        }
     }
     @Override public void trustUpdated(BluetoothLink.Info info) {
         session = info; if (headerTrust != null) { headerTrust.setText("Verified contact · direct Bluetooth · hybrid PQ"); headerTrust.setTextColor(palette.sageInk); } if (verifyButton != null) verifyButton.setText("View connection identity");
         Toast.makeText(this,"Identity verified and remembered",Toast.LENGTH_SHORT).show();
     }
     private void sendMessage() {
-        if (input == null || service == null || !service.busy()) return;
+        if (input == null || service == null || chatAdapter == null) return;
         String value = input.getText().toString(); if (value.trim().isEmpty()) return;
         if (value.getBytes(StandardCharsets.UTF_8).length > SecureChannel.MAX_TEXT_BYTES) { Toast.makeText(this,"Maximum 4,096 UTF-8 bytes",Toast.LENGTH_SHORT).show(); return; }
-        if (receipts.size() >= 32) { Toast.makeText(this,"Wait for delivery before sending more",Toast.LENGTH_SHORT).show(); return; }
-        send.setEnabled(false); input.getText().clear(); service.send(value);
+        long localId = chatLog.reserveLocalId();
+        BluetoothLink.SendStatus result = service.send(localId, value);
+        if (result == BluetoothLink.SendStatus.QUEUE_FULL) {
+            Toast.makeText(this, "Wait for delivery before sending more", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (result == BluetoothLink.SendStatus.NOT_READY) {
+            Toast.makeText(this, "Conversation is not ready to send", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // Only append and clear the draft after the session accepts ownership of the send.
+        input.getText().clear();
+        updateChat(true, false, () -> chatLog.addSending(localId, value, time()));
     }
-    @Override public void sent(long id, String value) { if (input == null || !chatting) return; send.setEnabled(true); receipts.put(id,bubble(value,true)); }
-    @Override public void received(String value) { if (bubbles != null && chatting) bubble(value,false); }
-    @Override public void delivered(long id) { TextView receipt = receipts.remove(id); if (receipt != null) receipt.setText("Delivered · "+time()); }
+    @Override public void sent(long localId, long id, String value) {
+        if (chatAdapter == null || !chatting) return;
+        updateChat(false, false, () -> {
+            if (localId > 0) chatLog.markSent(localId, id, time());
+            else chatLog.addSent(id, value, time());
+        });
+    }
+    @Override public void received(String value) {
+        if (chatAdapter == null || !chatting) return;
+        updateChat(false, true, () -> chatLog.addIncoming(value, time()));
+    }
+    @Override public void delivered(long id) {
+        if (chatAdapter == null || !chatting) return;
+        updateChat(false, false, () -> chatLog.markDelivered(id, time()));
+    }
     private String time() { return DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date()); }
-    private TextView bubble(String value, boolean mine) {
-        LinearLayout box = column(); box.setPadding(dp(14),dp(11),dp(14),dp(10)); GradientDrawable background = shape(mine ? palette.outgoing : palette.card,20,!mine);
-        float a=dp(20), b=dp(5); background.setCornerRadii(mine ? new float[]{a,a,a,a,b,b,a,a} : new float[]{a,a,a,a,a,a,b,b}); box.setBackground(background);
-        TextView content = text(value,17,palette.ink); content.setTextIsSelectable(false); box.addView(content);
-        TextView receipt = text((mine ? "Sent · " : "")+time(),11,palette.muted); receipt.setGravity(mine ? Gravity.END : Gravity.START); add(box,receipt,6);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2,-2); p.gravity = mine ? Gravity.END : Gravity.START; p.setMargins(mine ? dp(34) : 0,dp(7),mine ? 0 : dp(34),dp(7)); bubbles.addView(box,p);
-        if (bubbles.getChildCount() > 201) bubbles.removeViewAt(1);
-        ScrollView scroller = messages; scroller.post(() -> { if (messages == scroller) scroller.fullScroll(View.FOCUS_DOWN); }); return receipt;
-    }
     private void confirmEnd() {
         dialog = SecureUi.show(new AlertDialog.Builder(this).setTitle("Leave this moment?").setMessage("End the conversation and clear its messages. Nothing is saved in F1rth's chat history.")
                 .setNegativeButton("Keep chatting",null).setPositiveButton("End & clear",(d,w) -> { if (service != null) service.disconnect(); else ended("Conversation ended. Messages cleared."); }));
     }
-    private void clearChat() { if (input != null) input.getText().clear(); if (bubbles != null) bubbles.removeAllViews(); receipts.clear(); input = null; bubbles = null; messages = null; headerTrust = null; verifyButton = null; session = null; getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
+    private void clearChat() {
+        if (input != null) input.getText().clear();
+        chatLog.clear();
+        if (messages != null) {
+            messages.setOnScrollListener(null);
+            messages.setAdapter(null);
+        }
+        if (chatAdapter != null) chatAdapter.notifyDataSetChanged();
+        chatAdapter = null; input = null; messages = null; jumpLatest = null;
+        headerTrust = null; verifyButton = null; session = null;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
     @Override public void ended(String reason) { clearChat(); home(reason); }
     @Override public void nearbyError(String message) { homeNote = message; if (status != null && !chatting) status.setText(message); if (waiting && service != null && !service.busy()) { waiting = false; nearbyChanged(); } }
     private void dismissDialog() { if (dialog != null) { dialog.dismiss(); dialog = null; } }
