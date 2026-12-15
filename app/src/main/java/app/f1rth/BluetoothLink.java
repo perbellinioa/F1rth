@@ -21,13 +21,15 @@ final class BluetoothLink {
             String known = store.trustedName(key); handle = known != null && verified ? known : channel.peerHandle();
         }
     }
+    enum SendStatus { ACCEPTED, QUEUE_FULL, NOT_READY }
+    static final int MAX_IN_FLIGHT_SENDS = 32;
     interface Listener {
         void incoming(String name);
         void verifying(Info info);
         void ready(Info info);
         void trustUpdated(Info info);
         void received(String text);
-        void sent(long id, String text);
+        void sent(long localId, long id, String text);
         void delivered(long id);
         void ended(String reason);
     }
@@ -78,12 +80,18 @@ final class BluetoothLink {
             post(s, () -> listener.trustUpdated(s.info));
         });
     }
-    void send(String text) {
+    SendStatus send(long localId, String text) {
         Session s = current;
-        if(s!=null)s.enqueue(() -> {
-            long id=s.channel.sendText(text);
-            s.receiptOrder.sent(id,() -> post(s,() -> listener.sent(id,text)));
-        });
+        if (s == null || !s.ready.get() || s.closed.get()) return SendStatus.NOT_READY;
+        boolean accepted = s.ledger.reserveAndEnqueue(() -> s.tryEnqueue(() -> {
+            SendLedger.WriteLease lease = s.ledger.beginWrite();
+            if (lease == null) return;
+            long id = s.channel.sendText(text);
+            lease.complete();
+            s.receiptOrder.sent(id, () -> post(s, () -> listener.sent(localId, id, text)));
+        }));
+        if (!accepted) return s.closed.get() ? SendStatus.NOT_READY : SendStatus.QUEUE_FULL;
+        return SendStatus.ACCEPTED;
     }
     private void post(Session s, Runnable action) {
         if (s.uiPending.incrementAndGet() > 128) { s.uiPending.decrementAndGet(); s.end("Too much peer data. Connection closed."); return; }
@@ -94,6 +102,7 @@ final class BluetoothLink {
         final NearbyRadio.Pipe pipe;
         final AtomicBoolean closed = new AtomicBoolean(), started = new AtomicBoolean(), ready = new AtomicBoolean();
         final AtomicInteger uiPending = new AtomicInteger();
+        final SendLedger ledger = new SendLedger(MAX_IN_FLIGHT_SENDS);
         final ThreadPoolExecutor writer = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new ArrayBlockingQueue<>(32), new ThreadPoolExecutor.AbortPolicy());
         volatile SecureChannel channel;
         volatile Info info;
@@ -122,7 +131,13 @@ final class BluetoothLink {
                         // Control bookkeeping never waits behind BLE output. The receipt barrier
                         // still posts Sent before Delivered, even if an ACK wins the wire race.
                         if(event.type==SecureChannel.PONG)liveness.acknowledged();
-                        else if(event.type==SecureChannel.ACK)receiptOrder.acknowledged(event.id,() -> post(this,() -> listener.delivered(event.id)));
+                        else if(event.type==SecureChannel.ACK) {
+                            // Ledger release runs inside receiptOrder so an early ACK never beats finishWrite().
+                            receiptOrder.acknowledged(event.id,() -> {
+                                ledger.acknowledged();
+                                post(this,() -> listener.delivered(event.id));
+                            });
+                        }
                         else if(event.type==SecureChannel.TEXT) {
                             post(this,() -> listener.received(event.text)); enqueue(() -> channel.acknowledge(event.id));
                         } else if(event.type==SecureChannel.PING)enqueue(() -> channel.pong(event.id));
@@ -157,25 +172,35 @@ final class BluetoothLink {
                 liveness.arm(ticket,timer,30,TimeUnit.SECONDS,() -> end("Peer stopped responding. Messages cleared."));
             });
         }
+        boolean tryEnqueue(Work work) {
+            if (closed.get()) return false;
+            try {
+                writer.execute(() -> runWork(work));
+                return true;
+            } catch (RejectedExecutionException e) {
+                return false;
+            }
+        }
         void enqueue(Work work) {
+            if (!tryEnqueue(work) && !closed.get()) end("Too many queued messages. Reconnect to continue.");
+        }
+        private void runWork(Work work) {
             if (closed.get()) return;
-            try { writer.execute(() -> {
-                if (closed.get()) return;
-                ScheduledFuture<?> timeout = null;
-                try {
-                    timeout = timer.schedule(() -> end("Peer stopped responding. Messages cleared."),60,TimeUnit.SECONDS);
-                    work.run();
-                } catch (TrustPolicy.Full e) { end(e.getMessage()+" Messages cleared."); }
-                catch (Exception e) { end("Secure operation failed. Messages cleared. Review local contacts if an identity changed."); }
-                finally { if (timeout != null) timeout.cancel(false); }
-            }); } catch (RejectedExecutionException e) { end("Too many queued messages. Reconnect to continue."); }
+            ScheduledFuture<?> timeout = null;
+            try {
+                timeout = timer.schedule(() -> end("Peer stopped responding. Messages cleared."), 60, TimeUnit.SECONDS);
+                work.run();
+            } catch (TrustPolicy.Full e) { end(e.getMessage() + " Messages cleared."); }
+            catch (Exception e) { end("Secure operation failed. Messages cleared. Review local contacts if an identity changed."); }
+            finally { if (timeout != null) timeout.cancel(false); }
         }
         void end(String reason) {
             if (!closed.compareAndSet(false, true)) return;
             if (deadline != null) deadline.cancel(false);
             if (heartbeat != null) heartbeat.cancel(false); liveness.close();
+            String finalReason = reason + ledger.closeAndSnapshot().teardownNote();
             pipe.close(); writer.shutdownNow(); receiptOrder.clear();
-            main.post(() -> { if (current == this) { current = null; listener.ended(reason); } });
+            main.post(() -> { if (current == this) { current = null; listener.ended(finalReason); } });
         }
     }
 }

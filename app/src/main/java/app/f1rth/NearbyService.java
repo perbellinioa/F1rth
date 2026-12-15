@@ -116,7 +116,10 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
     void accept() { if(ui!=null && link!=null && active())link.accept(); else disconnect(); }
     void approve(boolean verified) { if(ui!=null && link!=null && active())link.approve(verified); else disconnect(); }
     void rememberVerified() { if (ui != null && link != null) link.rememberVerified(); }
-    void send(String text) { if (ui != null && link != null) link.send(text); }
+    BluetoothLink.SendStatus send(long localId, String text) {
+        if (ui == null || link == null) return BluetoothLink.SendStatus.NOT_READY;
+        return link.send(localId, text);
+    }
     void disconnect() {
         boolean owned=link!=null && link.disconnect();
         if(radio!=null)radio.cancelConnect(); notifications().cancel(REQUEST);
@@ -172,7 +175,7 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
     @Override public void ready(BluetoothLink.Info info) { if (ui != null && active()) ui.ready(info); else disconnect(); }
     @Override public void trustUpdated(BluetoothLink.Info info) { if (ui != null) ui.trustUpdated(info); else disconnect(); }
     @Override public void received(String text) { if (ui != null) ui.received(text); else disconnect(); }
-    @Override public void sent(long id, String text) { if (ui != null) ui.sent(id, text); }
+    @Override public void sent(long localId, long id, String text) { if (ui != null) ui.sent(localId, id, text); }
     @Override public void delivered(long id) { if (ui != null) ui.delivered(id); }
     @Override public void ended(String reason) { requestName = null; notifications().cancel(REQUEST); if (ui != null) ui.ended(reason); }
     private NotificationManager notifications() { return getSystemService(NotificationManager.class); }
