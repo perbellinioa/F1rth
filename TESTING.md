@@ -91,17 +91,17 @@ Device tests are separate. On a **disposable emulator**, build/install the debug
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s emulator-5554 install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb -s emulator-5554 shell am instrument -w app.f1rth.test/app.f1rth.SmokeRunner
+adb -s emulator-5554 shell am instrument -w io.github.perbellinioa.f1rth.test/app.f1rth.SmokeRunner
 ```
 
 Select the lifecycle or notification-denied runner explicitly:
 
 ```sh
 ./gradlew :app:assembleDebugAndroidTest -Pf1rthTestRunner=app.f1rth.NearbyLifecycleRunner
-# Install test APK, then run app.f1rth.test/app.f1rth.NearbyLifecycleRunner
+# Install test APK, then run io.github.perbellinioa.f1rth.test/app.f1rth.NearbyLifecycleRunner
 ./gradlew :app:assembleDebugAndroidTest -Pf1rthTestRunner=app.f1rth.DeniedNearbyRunner
 # Denied runner needs a fresh target install with Bluetooth granted, notifications NOT granted.
-# Install test APK, then run app.f1rth.test/app.f1rth.DeniedNearbyRunner
+# Install test APK, then run io.github.perbellinioa.f1rth.test/app.f1rth.DeniedNearbyRunner
 ./gradlew :app:assembleDebugAndroidTest # restore the default SmokeRunner APK
 ```
 
