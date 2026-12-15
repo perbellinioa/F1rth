@@ -25,8 +25,11 @@ import java.util.*;
 public final class MainActivity extends Activity implements NearbyService.Ui {
     private F1rthUi palette;
     private NearbyService service;
-    private boolean bound, foreground, chatting, waiting, updatingSwitch;
+    private boolean bound, foreground, updatingSwitch;
+    private SessionPhase phase = SessionPhase.HOME;
     private LinearLayout root, devices;
+    private ScrollView homeScroll;
+    private int savedHomeScrollY;
     private final Map<String, PeerRow> peerRows = new LinkedHashMap<>();
     private TextView emptyPeers;
     private Button durationButton, cancelAction;
@@ -42,7 +45,7 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
     private Button verifyButton;
     private AlertDialog dialog;
     private BluetoothLink.Info session;
-    private String peer = "Nearby peer", homeNote = "";
+    private String peer = "Nearby peer";
     private final ServiceConnection connection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             if (!foreground) return;
@@ -110,13 +113,13 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         setContentView(root); root.requestApplyInsets();
     }
     private void home(String note) {
-        dismissDialog(); chatLog.clear(); chatting = false; waiting = false; session = null; homeNote = note;
+        dismissDialog(); chatLog.clear(); phase = SessionPhase.HOME; session = null;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); base();
         LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
         ImageView brand = icon("f1rth",palette.clay,36); brand.setBackground(shape(palette.peach,12,false)); brand.setPadding(dp(5),dp(5),dp(5),dp(5)); header.addView(brand);
         TextView title = text("F1rth",24,palette.ink); title.setTypeface(null,Typeface.BOLD); title.setPadding(dp(10),0,0,0); header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         header.addView(iconButton("settings","Nearby mode settings",this::settings)); root.addView(header);
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); LinearLayout body = column(); scroll.addView(body); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        homeScroll = new ScrollView(this); homeScroll.setFillViewport(true); LinearLayout body = column(); homeScroll.addView(body); root.addView(homeScroll,new LinearLayout.LayoutParams(-1,0,1));
         gap(body,28); TextView eyebrow = text("OFFLINE. ON YOUR TERMS.",11,palette.clay); eyebrow.setLetterSpacing(.12f); body.addView(eyebrow);
         add(body,heading("Good company.\nA little closer.",36),8);
         add(body,text("A quiet place to find each other.\nNo accounts. No internet needed.",14,palette.muted),16);
@@ -173,7 +176,7 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         return "Nearby for " + (preferredMinutes == 60 ? "1 hour" : preferredMinutes + " min") + " · change";
     }
     @Override public void nearbyChanged() {
-        if (chatting || waiting || availabilitySwitch == null || devices == null) return;
+        if (!phase.isHome() || availabilitySwitch == null || devices == null) return;
         if (cancelAction != null && cancelAction.getVisibility() != View.GONE) cancelAction.setVisibility(View.GONE);
         if (devices.getVisibility() != View.VISIBLE) devices.setVisibility(View.VISIBLE);
         boolean active = service != null && service.active();
@@ -281,7 +284,7 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         add(body,text("Names hidden on the lock screen. Repeated sightings are rate-limited.",11,palette.muted),3);
         TextView warning = text("Nearby mode uses Bluetooth and keeps the CPU awake (not the screen), so it uses battery. Stops at the selected time. Nearby observers can detect F1rth and request your handle. No automatic start at boot.",12,palette.sageInk); warning.setPadding(dp(12),dp(12),dp(12),dp(12)); warning.setBackground(shape(palette.sage,14,false)); add(body,warning,16);
         add(body,button("Start nearby mode",true,() -> {
-            if (waiting || (service != null && service.busy())) {
+            if (phase.isActiveSession() || (service != null && service.busy())) {
                 dismissDialog();
                 Toast.makeText(this, "Finish or cancel the current request first.", Toast.LENGTH_SHORT).show();
                 return;
@@ -325,7 +328,7 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
                         .setNegativeButton("Keep contact",null).setPositiveButton("Forget",(d,w) -> {
                             dismissDialog();
                             if (service != null) service.forgetContact(c.key, () -> {
-                                if (foreground && !chatting && !waiting && dialog == null) contacts();
+                                if (foreground && phase.isHome() && dialog == null) contacts();
                             }, () -> nearbyError("Contact could not be removed."));
                         }));
             }),8);
@@ -347,18 +350,19 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
                 return;
             }
             try {
-                service.connect(target); waiting = true; peer = "@"+target.handle;
+                service.connect(target); phase = SessionPhase.OUTGOING_REQUEST; peer = "@"+target.handle;
                 showWaitingAction("Requesting " + peer + "… waiting for their approval.", "Cancel request");
             } catch (Exception e) { nearbyError("Could not request this phone. Make sure both phones run F1rth 0.3 and Nearby mode is active."); }
         }),22); add(body,button("Not now",false,this::dismissDialog),10); sheet("Chat request",body);
     }
     @Override public void incoming(String name) {
         if (!foreground) return;
-        waiting = true; peer = name; LinearLayout body = column(); body.addView(heading("Someone's here.",32));
+        phase = SessionPhase.INCOMING_CONSENT; peer = name; LinearLayout body = column(); body.addView(heading("Someone's here.",32));
         add(body,text(name+" would like to chat. Identity not verified.",16,palette.ink),20);
         add(body,text("Accept only if you're expecting this person. After connecting, verify a security code or explicitly choose an unverified chat.",14,palette.muted),14);
         add(body,button("Accept request",true,() -> {
             dismissDialog();
+            phase = SessionPhase.HANDSHAKING;
             showWaitingAction("Establishing hybrid-PQ encrypted connection…", "Cancel handshake");
             service.accept();
         }),26);
@@ -366,6 +370,7 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         dialog.setOnCancelListener(d -> { if (service != null) service.disconnect(); });
     }
     private void showWaitingAction(String message, String cancelLabel) {
+        if (homeScroll != null) savedHomeScrollY = homeScroll.getScrollY();
         if (status != null) status.setText(message);
         if (devices != null) devices.setVisibility(View.GONE);
         if (cancelAction != null) {
@@ -374,6 +379,7 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         }
     }
     @Override public void verifying(BluetoothLink.Info info) {
+        phase = SessionPhase.VERIFYING;
         session = info; peer = "@"+info.handle;
         if (info.trust == TrustPolicy.Status.KEY_CHANGED) {
             dismissDialog(); dialog = SecureUi.show(new AlertDialog.Builder(this).setTitle("Identity changed · connection blocked")
@@ -405,7 +411,8 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         if (!inChat) { dialog.setCanceledOnTouchOutside(false); dialog.setOnCancelListener(d -> service.disconnect()); }
     }
     @Override public void ready(BluetoothLink.Info info) {
-        dismissDialog(); chatLog.clear(); session = info; if (info != null) peer = "@"+info.handle; chatting = true; waiting = false; base();
+        dismissDialog(); chatLog.clear(); session = info; if (info != null) peer = "@"+info.handle; phase = SessionPhase.CHATTING; base();
+        devices = null; homeScroll = null; peerRows.clear(); emptyPeers = null; cancelAction = null; durationButton = null; availabilitySwitch = null; status = null;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL); header.addView(iconButton("back","End conversation",this::confirmEnd));
         LinearLayout person = column(); TextView title = text(peer,20,palette.ink); title.setTypeface(null,Typeface.BOLD); person.addView(title);
@@ -515,18 +522,18 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         updateChat(true, false, () -> chatLog.addSending(localId, value, time()));
     }
     @Override public void sent(long localId, long id, String value) {
-        if (chatAdapter == null || !chatting) return;
+        if (chatAdapter == null || !phase.isChatting()) return;
         updateChat(false, false, () -> {
             if (localId > 0) chatLog.markSent(localId, id, time());
             else chatLog.addSent(id, value, time());
         });
     }
     @Override public void received(String value) {
-        if (chatAdapter == null || !chatting) return;
+        if (chatAdapter == null || !phase.isChatting()) return;
         updateChat(false, true, () -> chatLog.addIncoming(value, time()));
     }
     @Override public void delivered(long id) {
-        if (chatAdapter == null || !chatting) return;
+        if (chatAdapter == null || !phase.isChatting()) return;
         updateChat(false, false, () -> chatLog.markDelivered(id, time()));
     }
     private String time() { return DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date()); }
@@ -546,8 +553,33 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         headerTrust = null; verifyButton = null; session = null;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
-    @Override public void ended(String reason) { clearChat(); home(reason); }
-    @Override public void nearbyError(String message) { homeNote = message; if (status != null && !chatting) status.setText(message); if (waiting && service != null && !service.busy()) { waiting = false; nearbyChanged(); } }
+    @Override public void ended(String reason) {
+        boolean wasChatting = phase.isChatting();
+        boolean wasActive = phase.isActiveSession();
+        clearChat();
+        if (!wasChatting && devices != null && status != null) {
+            // Stay on the existing home view tree when canceling a pending request so rows and scroll stay intact.
+            // If already in HOME, preserve any open Settings/Contacts/Privacy sheet.
+            if (wasActive) dismissDialog();
+            phase = SessionPhase.HOME;
+            status.setText(reason);
+            nearbyChanged();
+            ScrollView scroller = homeScroll;
+            int targetY = savedHomeScrollY;
+            if (wasActive && scroller != null && targetY > 0) {
+                scroller.post(() -> { if (homeScroll == scroller && phase.isHome()) scroller.scrollTo(0, targetY); });
+            }
+        } else {
+            home(reason);
+        }
+    }
+    @Override public void nearbyError(String message) {
+        if (status != null && !phase.isChatting()) status.setText(message);
+        if (phase.isPendingSession() && service != null && !service.busy()) {
+            phase = SessionPhase.HOME;
+            nearbyChanged();
+        }
+    }
     private void dismissDialog() { if (dialog != null) { dialog.dismiss(); dialog = null; } }
     private void about() {
         LinearLayout body = column(); body.addView(heading("Close by. Not online.",29));
@@ -564,17 +596,17 @@ public final class MainActivity extends Activity implements NearbyService.Ui {
         nearbyError(denied ? "Permission denied. Use Nearby settings → Android app permissions to allow Bluetooth/Location and notifications, then try again." : "Permission updated. Tap Go nearby again. Background Nearby mode also needs notifications.");
     }
     @Override protected void onActivityResult(int request, int result, Intent data) { super.onActivityResult(request,result,data); nearbyError("Tap Go nearby again when Bluetooth is ready."); }
-    @Override public void onBackPressed() { if (chatting || waiting) confirmEnd(); else super.onBackPressed(); }
+    @Override public void onBackPressed() { if (phase.isActiveSession()) confirmEnd(); else super.onBackPressed(); }
     @Override protected void onStart() {
         super.onStart(); foreground = true;
-        if (chatting || waiting) { clearChat(); home("Previous conversation ended. Messages cleared."); }
+        if (phase.isActiveSession()) { ended("Previous conversation ended. Messages cleared."); }
         bound = bindService(new Intent(this,NearbyService.class),connection,Context.BIND_AUTO_CREATE);
     }
     @Override protected void onStop() {
         foreground = false;
         if (service != null) service.detach(this);
         if (bound) { unbindService(connection); bound = false; } service = null;
-        if (chatting || waiting) { clearChat(); chatting = false; waiting = false; home("Conversation ended. Messages cleared."); }
+        if (phase.isActiveSession()) { ended("Conversation ended. Messages cleared."); }
         dismissDialog(); super.onStop();
     }
 }

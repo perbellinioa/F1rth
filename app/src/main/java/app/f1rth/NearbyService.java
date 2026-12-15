@@ -188,10 +188,13 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
         main.removeCallbacks(expiration); main.removeCallbacks(tick);
         // Availability may end while an already-ready foreground chat continues. It
         // must never leave an unaccepted request/unfinished handshake actionable.
+        boolean pendingTransport = radio != null && radio.busy() && (link == null || !link.busy());
         if(link!=null)link.cancelUnready();
         if (radio != null) { radio.stopNearby(); if(link==null || !link.conversationReady())radio.cancelConnect(); }
         stopForeground(STOP_FOREGROUND_REMOVE); notifications().cancel(ARRIVAL); notifications().cancel(REQUEST);
-        if (ui != null) ui.nearbyChanged(); stopSelf();
+        if (pendingTransport && ui != null) ui.ended("Nearby mode stopped. Pending request canceled.");
+        else if (ui != null) ui.nearbyChanged();
+        stopSelf();
     }
     void connect(NearbyRadio.Peer peer) throws Exception {
         if (ui == null || radio == null || !active()) throw new IllegalStateException("Enable Nearby mode first.");
