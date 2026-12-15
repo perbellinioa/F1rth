@@ -32,24 +32,24 @@ class Suite:
         self.safe = True
         for d in (self.a,self.b): d.wait_ready()
         for d in (self.a, self.b):
-            d.run('shell','am','force-stop','app.f1rth')
+            d.run('shell','am','force-stop','io.github.perbellinioa.f1rth')
             # Debug smoke tests use another signing key. Replacement is restricted above to emulators.
             try: d.run('install','-r',str(ROOT/'app/build/outputs/apk/release/app-release.apk'))
             except StageError as e:
                 if 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' not in str(e): raise
                 print('Replacing debug app on disposable',d.serial,flush=True)
-                d.run('uninstall','app.f1rth')
+                d.run('uninstall','io.github.perbellinioa.f1rth')
                 d.run('install',str(ROOT/'app/build/outputs/apk/release/app-release.apk'))
             print('Resetting test app data on disposable',d.serial,flush=True)
-            d.run('shell','pm','clear','app.f1rth')
+            d.run('shell','pm','clear','io.github.perbellinioa.f1rth')
             self.saved[d.serial] = d.run('shell','settings','get','secure','stylus_handwriting_enabled').strip()
             d.run('shell','settings','put','secure','stylus_handwriting_enabled','0')
             for p in ['BLUETOOTH_SCAN','BLUETOOTH_CONNECT','BLUETOOTH_ADVERTISE','POST_NOTIFICATIONS']:
-                d.run('shell','pm','grant','app.f1rth','android.permission.'+p)
+                d.run('shell','pm','grant','io.github.perbellinioa.f1rth','android.permission.'+p)
             d.run('shell','svc','bluetooth','enable'); d.run('shell','svc','wifi','disable'); d.run('shell','svc','data','disable')
             d.run('shell','input','keyevent','KEYCODE_WAKEUP'); d.run('shell','wm','dismiss-keyguard')
             d.run('shell','logcat','-b','crash','-c')
-            d.run('shell','am','start','-n','app.f1rth/.MainActivity')
+            d.run('shell','am','start','-n','io.github.perbellinioa.f1rth/app.f1rth.MainActivity')
             d.wait_text('Go nearby')
     def nearby(self,d,name):
         d.tap(cls='android.widget.Switch')
@@ -83,17 +83,17 @@ class Suite:
         self.check(ca==cb,'Matching full 128-bit code over BLE transport')
         self.a.tap(text='Chat without verification'); self.a.tap(text='Continue unverified')
         root=self.a.wait_text('waiting for the other person')
-        self.check(matching(root,resource='app.f1rth:id/message_input') is None,'One-sided unverified consent has no composer')
+        self.check(matching(root,resource='io.github.perbellinioa.f1rth:id/message_input') is None,'One-sided unverified consent has no composer')
         self.b.tap(text='Chat without verification'); self.b.tap(text='Continue unverified')
         for d in (self.a,self.b): d.wait_text('Encrypted · identity not verified')
         self.check(True,'Mutual explicit unverified consent opens clearly labelled encrypted chat')
         return ca
     def send(self,sender,receiver,body):
         self.stage='BLE text delivery'
-        sender.tap(resource='app.f1rth:id/message_input')
+        sender.tap(resource='io.github.perbellinioa.f1rth:id/message_input')
         sender.run('shell','input text '+shlex.quote(body.replace(' ','%s')))
-        sender.wait(lambda r: (n:=matching(r,resource='app.f1rth:id/message_input')) is not None and n.get('text')==body,'exact-draft')
-        sender.tap(resource='app.f1rth:id/send_message')
+        sender.wait(lambda r: (n:=matching(r,resource='io.github.perbellinioa.f1rth:id/message_input')) is not None and n.get('text')==body,'exact-draft')
+        sender.tap(resource='io.github.perbellinioa.f1rth:id/send_message')
         receiver.wait(lambda r: matching(r,text=body) is not None,'remote-message',timeout=30)
         self.check(True,'Complete message received: '+body)
         sender.wait(lambda r: has_delivered(r,body),'matching-receipt',timeout=30)
@@ -108,7 +108,7 @@ class Suite:
         self.check(ca==cb,'Fresh verified handshake has matching full code')
         self.a.tap(text='All eight groups match · remember')
         root=self.a.wait_text('waiting for the other person')
-        self.check(matching(root,resource='app.f1rth:id/message_input') is None,'One-sided code approval still has no composer')
+        self.check(matching(root,resource='io.github.perbellinioa.f1rth:id/message_input') is None,'One-sided code approval still has no composer')
         self.b.tap(text='All eight groups match · remember')
         for d in (self.a,self.b): d.wait_text('Verified contact · direct Bluetooth')
         self.check(True,'Code-verified identities become remembered verified contacts')
@@ -117,7 +117,7 @@ class Suite:
         self.setup(); self.nearby(self.a,'oak'); self.nearby(self.b,'elm')
         self.stage='user-started foreground availability'
         for d in (self.a,self.b):
-            services=d.run('shell','dumpsys','activity','services','app.f1rth')
+            services=d.run('shell','dumpsys','activity','services','io.github.perbellinioa.f1rth')
             self.check('isForeground=true' in services,'Explicit Nearby mode runs as foreground service on '+d.serial)
         code=self.unverified()
         self.send(self.a,self.b,'Coffee first?'); self.send(self.b,self.a,'Tea instead!')
@@ -125,8 +125,8 @@ class Suite:
         self.a.run('shell','input','keyevent','KEYCODE_HOME')
         self.b.wait_text('Messages cleared')
         self.check(matching(self.b.tree(),text='Coffee first?') is None,'Backgrounding ends peer chat and clears messages')
-        self.check('isForeground=true' in self.a.run('shell','dumpsys','activity','services','app.f1rth'),'Nearby mode survives app switch, without keeping chat alive')
-        self.a.run('shell','am','start','-n','app.f1rth/.MainActivity'); self.a.wait_text("You're nearby.")
+        self.check('isForeground=true' in self.a.run('shell','dumpsys','activity','services','io.github.perbellinioa.f1rth'),'Nearby mode survives app switch, without keeping chat alive')
+        self.a.run('shell','am','start','-n','io.github.perbellinioa.f1rth/app.f1rth.MainActivity'); self.a.wait_text("You're nearby.")
         verified_code=self.verified(); self.check(code!=verified_code,'Fresh ephemeral handshake despite persistent identities')
         self.send(self.a,self.b,'Remember this key, not this message.'); self.end()
         self.stage='cancel pending request'
@@ -139,19 +139,19 @@ class Suite:
         self.check(True,'Declining closes the pending connection on both phones')
         self.stage='remembered identity across process restart'
         for d in (self.a,self.b):
-            d.run('shell','am','force-stop','app.f1rth')
-            d.run('shell','am','start','-n','app.f1rth/.MainActivity'); d.wait_text('Go nearby')
-            self.check('isForeground=true' not in d.run('shell','dumpsys','activity','services','app.f1rth'),'Availability does not restart automatically after process stop on '+d.serial)
+            d.run('shell','am','force-stop','io.github.perbellinioa.f1rth')
+            d.run('shell','am','start','-n','io.github.perbellinioa.f1rth/app.f1rth.MainActivity'); d.wait_text('Go nearby')
+            self.check('isForeground=true' not in d.run('shell','dumpsys','activity','services','io.github.perbellinioa.f1rth'),'Availability does not restart automatically after process stop on '+d.serial)
         self.nearby(self.a,'oak'); self.nearby(self.b,'elm'); self.request()
         for d in (self.a,self.b):
             d.wait_text('Verified contact · direct Bluetooth',timeout=35)
-            self.check(matching(d.tree(),resource='app.f1rth:id/message_input') is not None,'Known verified identity reconnects without code comparison on '+d.serial)
+            self.check(matching(d.tree(),resource='io.github.perbellinioa.f1rth:id/message_input') is not None,'Known verified identity reconnects without code comparison on '+d.serial)
         self.send(self.b,self.a,'Verified again at a distance.')
         self.stage='process stop cleanup'
-        self.a.run('shell','am','force-stop','app.f1rth')
+        self.a.run('shell','am','force-stop','io.github.perbellinioa.f1rth')
         self.b.wait_text('Messages cleared',timeout=65)
         self.check(matching(self.b.tree(),text='Verified again at a distance.') is None,'Process stop clears the peer conversation within a bounded disconnect deadline')
-        self.a.run('shell','am','start','-n','app.f1rth/.MainActivity'); self.a.wait_text('Go nearby')
+        self.a.run('shell','am','start','-n','io.github.perbellinioa.f1rth/app.f1rth.MainActivity'); self.a.wait_text('Go nearby')
         self.nearby(self.a,'oak'); self.request()
         for d in (self.a,self.b): d.wait_text('Verified contact · direct Bluetooth',timeout=35)
         self.end()
@@ -159,7 +159,7 @@ class Suite:
         self.stage='stopping availability'
         for d in (self.a,self.b):
             d.tap(cls='android.widget.Switch'); d.wait_text('Go nearby')
-            self.check('isForeground=true' not in d.run('shell','dumpsys','activity','services','app.f1rth'),'Explicit Stop ends foreground availability on '+d.serial)
+            self.check('isForeground=true' not in d.run('shell','dumpsys','activity','services','io.github.perbellinioa.f1rth'),'Explicit Stop ends foreground availability on '+d.serial)
     def restore(self):
         for d in (self.a,self.b):
             if d.serial in self.saved:
@@ -169,7 +169,7 @@ class Suite:
     def evidence(self):
         if not self.safe: return
         for d in (self.a,self.b):
-            for name,args in [('crash',['logcat','-b','crash','-d']),('services',['shell','dumpsys','activity','services','app.f1rth']),('bluetooth',['shell','dumpsys','bluetooth_manager'])]:
+            for name,args in [('crash',['logcat','-b','crash','-d']),('services',['shell','dumpsys','activity','services','io.github.perbellinioa.f1rth']),('bluetooth',['shell','dumpsys','bluetooth_manager'])]:
                 try: (self.output/f'{name}-{d.serial}.txt').write_text(d.run(*args))
                 except Exception as e: (self.output/f'{name}-{d.serial}.txt').write_text(str(e))
             try:
