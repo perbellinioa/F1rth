@@ -10,7 +10,7 @@ final class F1rthUi {
     final int paper, card, ink, muted, line, green, onGreen, sage, sageInk, outgoing, clay, peach;
     final boolean dark;
     F1rthUi(Context context) {
-        String theme = context.getSharedPreferences("appearance", Context.MODE_PRIVATE).getString("theme", "system");
+        String theme = UiPrefs.theme();
         dark = theme.equals("dark") || theme.equals("system") && (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         paper = dark ? 0xff202b24 : 0xfff8f6f0; card = dark ? 0xff29362d : 0xfffffdf8;
         ink = dark ? 0xffeceee0 : 0xff263d34; muted = dark ? 0xffadb6a7 : 0xff5e6b60;
