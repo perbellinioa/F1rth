@@ -229,17 +229,17 @@ public final class NearbyService extends Service implements NearbyRadio.Listener
             notifications().notify(ARRIVAL, notification);
         }
     }
-    @Override public void incoming(NearbyRadio.Pipe pipe) {
+    @Override public void incoming(GattPipe pipe) {
         if (!active() || link == null) { pipe.close(); return; }
         NearbyRadio.Peer peer = null;
         for(NearbyRadio.Peer candidate:peers.values()) if(candidate.address().equals(pipe.address())) { peer=candidate; break; }
         link.incoming(pipe, peer == null ? "Nearby F1rth peer" : "@" + peer.handle + " (not verified)");
     }
-    @Override public void connected(NearbyRadio.Pipe pipe) {
+    @Override public void connected(GattPipe pipe) {
         if (ui == null || link == null || !active()) { pipe.close(); return; }
         link.connected(pipe);
     }
-    @Override public void closed(NearbyRadio.Pipe pipe) {
+    @Override public void closed(GattPipe pipe) {
         boolean handled = link != null && link.transportClosed(pipe);
         if (!handled && pipe.initiator && ui != null) error("Peer left before the request completed.");
     }

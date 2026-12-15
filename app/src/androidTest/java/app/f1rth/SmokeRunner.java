@@ -94,12 +94,12 @@ public final class SmokeRunner extends OverlayProbeRunner {
         } finally { one.forget(key); Arrays.fill(a,(byte)0); Arrays.fill(b,(byte)0); }
         check(new IdentityStore(getTargetContext()).assess(remote,address) == TrustPolicy.Status.NEW, "Explicit forget removes old continuity record");
         NearbyRadio radio = new NearbyRadio(getTargetContext(),new NearbyRadio.Listener() {
-            public void found(NearbyRadio.Peer p) { } public void incoming(NearbyRadio.Pipe p) { }
-            public void connected(NearbyRadio.Pipe p) { } public void closed(NearbyRadio.Pipe p) { }
+            public void found(NearbyRadio.Peer p) { } public void incoming(GattPipe p) { }
+            public void connected(GattPipe p) { } public void closed(GattPipe p) { }
             public void error(String s) { } public void unavailable(String s) { }
         });
         android.bluetooth.BluetoothAdapter adapter = getTargetContext().getSystemService(android.bluetooth.BluetoothManager.class).getAdapter();
-        NearbyRadio.Pipe pipe = radio.new Pipe(adapter.getRemoteDevice("00:11:22:33:44:55"),false);
+        GattPipe pipe = radio.newPipeForTest(adapter.getRemoteDevice("00:11:22:33:44:55"), false);
         try {
             check(!pipe.offer(new byte[513]), "BLE chunks bounded before buffering");
             byte[] packet = new byte[257]; Arrays.fill(packet,(byte)7); packet[0] = 0;

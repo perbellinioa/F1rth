@@ -36,45 +36,41 @@ final class ReviewRegressionChecks {
         CompletableFuture<Void> completion=new CompletableFuture<>();
         AtomicInteger errors=new AtomicInteger();
         NearbyRadio.Listener listener=new NearbyRadio.Listener() {
-            public void found(NearbyRadio.Peer p) { } public void incoming(NearbyRadio.Pipe p) { }
-            public void connected(NearbyRadio.Pipe p) { } public void closed(NearbyRadio.Pipe p) { }
+            public void found(NearbyRadio.Peer p) { } public void incoming(GattPipe p) { }
+            public void connected(GattPipe p) { } public void closed(GattPipe p) { }
             public void error(String message) { errors.incrementAndGet(); }
             public void unavailable(String message) { }
         };
+        final BluetoothGattServerCallback[] activeCb = new BluetoothGattServerCallback[1];
         try {
             onMain(instrumentation,() -> {
                 NearbyRadio r=new NearbyRadio(activity,listener); radios[0]=r;
                 // No real GATT write required: explicitly inject a callback from retired
                 // server generation 1 while generation 2 has a pending indication.
-                Class<?> callback=Class.forName("app.f1rth.NearbyRadio$ServerCallbacks");
-                Constructor<?> constructor=callback.getDeclaredConstructor(NearbyRadio.class,long.class); constructor.setAccessible(true);
                 set(r,"serverGeneration",1L);
-                BluetoothGattServerCallback old=(BluetoothGattServerCallback)constructor.newInstance(r,1L);
+                BluetoothGattServerCallback old=r.newServerCallbacksForTest(1L);
                 old.onNotificationSent(device,BluetoothGatt.GATT_SUCCESS); // already queued on main
-                invoke(r,"retireServer",new Class<?>[0]);
-                NearbyRadio.Pipe next=r.new Pipe(device,false); set(next,"pending",completion); set(r,"serverPipe",next);
-                set(r,"serverCallbacks",constructor.newInstance(r,2L));
+                r.retireServer();
+                GattPipe next=r.newPipeForTest(device,false); next.setPendingForTest(completion); set(r,"serverPipe",next);
+                activeCb[0]=r.newServerCallbacksForTest(2L);
                 BluetoothGattCharacteristic rx=new BluetoothGattCharacteristic(java.util.UUID.fromString("a13e7304-619d-4778-bc41-e7601878ed25"),BluetoothGattCharacteristic.PROPERTY_WRITE,BluetoothGattCharacteristic.PERMISSION_WRITE);
                 old.onCharacteristicWriteRequest(device,1,rx,false,true,0,new byte[]{1});
             });
             instrumentation.waitForIdleSync();
             check(!completion.isDone(),"Queued old registration completion cannot acknowledge a new pipe");
-            check(!((NearbyRadio.Pipe)get(radios[0],"serverPipe")).ended.get(),"Old registration CLOSE cannot terminate the new pipe");
-            onMain(instrumentation,() -> {
-                NearbyRadio r=radios[0];
-                ((BluetoothGattServerCallback)get(r,"serverCallbacks")).onNotificationSent(device,BluetoothGatt.GATT_SUCCESS);
-            });
+            check(!((GattPipe)get(radios[0],"serverPipe")).ended.get(),"Old registration CLOSE cannot terminate the new pipe");
+            onMain(instrumentation,() -> activeCb[0].onNotificationSent(device,BluetoothGatt.GATT_SUCCESS));
             instrumentation.waitForIdleSync();
             check(completion.isDone() && !completion.isCompletedExceptionally(),"Current registration completes its own indication");
             onMain(instrumentation,() -> {
                 NearbyRadio r=radios[0]; set(r,"serverPipe",null);
                 set(r,"available",true); set(r,"availabilityDeadline",SystemClock.elapsedRealtime()+60000);
-                invoke(r,"connectionFailed",new Class<?>[]{String.class},"Injected pre-subscription connection failure");
-                Handler handler=(Handler)get(r,"main"); Runnable scan=(Runnable)get(r,"scanWindow");
-                check(handler.hasCallbacks(scan),"Early connection failure schedules discovery recovery");
-                check(!handler.hasCallbacks((Runnable)get(r,"clientTimeout")),"Failure cancels obsolete client timeout");
+                r.connectionFailed("Injected pre-subscription connection failure");
+                check(r.state() == NearbyRadio.State.DISCOVERING, "Early failure returns radio to DISCOVERING");
+                check(r.hasPendingScanCallback(),"Early connection failure schedules discovery recovery");
+                check(!r.hasPendingClientTimeout(),"Failure cancels obsolete client timeout");
                 check(errors.get()==1,"Failure reports one explicit error");
-                r.stopNearby(); check(!handler.hasCallbacks(scan),"Stopping availability removes recovery scan");
+                r.stopNearby(); check(r.state() == NearbyRadio.State.OFF && !r.hasPendingScanCallback(),"Stopping availability returns to OFF and removes recovery scan");
             });
             onMain(instrumentation,() -> {
                 NearbyRadio r=radios[0];
@@ -85,15 +81,17 @@ final class ReviewRegressionChecks {
                 @SuppressWarnings("unchecked") Map<String,Long> cache=(Map<String,Long>)get(r,"probed");
                 long age=SystemClock.elapsedRealtime()-cache.get("0000000000000000");
                 check(age>=40000 && age<41000,"Failed probe gets short backoff instead of 45-second suppression");
-                NearbyRadio.Pipe idle=r.new Pipe(device,false); idle.handshakeReading(true);
-                set(idle,"handshakeDataAt",SystemClock.elapsedRealtime()-16000);
+                GattPipe idle=r.newPipeForTest(device,false); idle.handshakeReading(true);
+                idle.setHandshakeDataAtForTest(SystemClock.elapsedRealtime()-16000);
+                try { idle.input.read(new byte[4], 0, -1); throw new AssertionError("Negative read count accepted"); }
+                catch(IndexOutOfBoundsException expected) { checks++; }
                 try { idle.input.read(); throw new AssertionError("Idle handshake read did not expire"); }
                 catch(java.io.IOException expected) { checks++; }
                 idle.close();
             });
             onMain(instrumentation,() -> {
                 set(s,"active",true); set(s,"expires",SystemClock.elapsedRealtime()+60000);
-                NearbyRadio serviceRadio=(NearbyRadio)get(s,"radio"); NearbyRadio.Pipe pending=serviceRadio.new Pipe(device,false);
+                NearbyRadio serviceRadio=(NearbyRadio)get(s,"radio"); GattPipe pending=serviceRadio.newPipeForTest(device,false);
                 set(s,"requestName","qa-pending"); s.incoming(pending);
             });
             instrumentation.waitForIdleSync();
@@ -111,7 +109,7 @@ final class ReviewRegressionChecks {
             // Same invariant through the actual expiry runnable, not just the Stop method.
             onMain(instrumentation,() -> {
                 set(s,"active",true); set(s,"expires",SystemClock.elapsedRealtime()+60000);
-                NearbyRadio radio=(NearbyRadio)get(s,"radio"); s.incoming(radio.new Pipe(device,false));
+                NearbyRadio radio=(NearbyRadio)get(s,"radio"); s.incoming(radio.newPipeForTest(device,false));
             });
             instrumentation.waitForIdleSync();
             onMain(instrumentation,() -> {
@@ -124,7 +122,7 @@ final class ReviewRegressionChecks {
             // of transport crypto (the separate normal-UI BLE suite exercises real chats).
             onMain(instrumentation,() -> {
                 set(s,"active",true); set(s,"expires",SystemClock.elapsedRealtime()+60000);
-                NearbyRadio r=(NearbyRadio)get(s,"radio"); NearbyRadio.Pipe pipe=r.new Pipe(device,false);
+                NearbyRadio r=(NearbyRadio)get(s,"radio"); GattPipe pipe=r.newPipeForTest(device,false);
                 s.incoming(pipe); BluetoothLink link=(BluetoothLink)get(s,"link"); Object session=get(link,"current");
                 ((java.util.concurrent.atomic.AtomicBoolean)get(session,"started")).set(true);
                 ((java.util.concurrent.atomic.AtomicBoolean)get(session,"ready")).set(true);
