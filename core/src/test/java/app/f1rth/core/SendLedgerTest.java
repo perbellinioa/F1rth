@@ -11,9 +11,10 @@ public final class SendLedgerTest {
         for (int i = 0; i < 32; i++) assertTrue(ledger.reserveAndEnqueue(() -> true));
         assertFalse(ledger.reserveAndEnqueue(() -> true));
 
-        assertTrue(ledger.beginWrite());
+        SendLedger.WriteLease lease = ledger.beginWrite();
+        assertNotNull(lease);
         assertFalse(ledger.reserveAndEnqueue(() -> true));
-        ledger.finishWrite();
+        lease.complete();
         assertFalse(ledger.reserveAndEnqueue(() -> true));
 
         ledger.acknowledged();
@@ -37,7 +38,6 @@ public final class SendLedgerTest {
                 return false;
             }));
             assertTrue(insideEnqueue.await(2, java.util.concurrent.TimeUnit.SECONDS));
-            // Start a thread that enters closeAndSnapshot() and deterministically verify it is BLOCKED on ledger's monitor.
             Thread closeThread = new Thread(() -> {
                 closeStarted.countDown();
                 snapRef.set(ledger.closeAndSnapshot());
@@ -70,23 +70,22 @@ public final class SendLedgerTest {
         SendLedger.Snapshot snap = ledger.closeAndSnapshot();
         assertEquals(1, snap.queued);
         assertEquals(0, snap.writing);
-        // A worker waking up after closeAndSnapshot() must refuse to start writing.
-        assertFalse(ledger.beginWrite());
+        assertNull(ledger.beginWrite());
     }
 
-    @Test public void earlyAckOrderedByReceiptOrderReleasesLedgerSlotAfterFinishWrite() {
+    @Test public void earlyAckOrderedByReceiptOrderReleasesLedgerSlotAfterLeaseComplete() {
         SendLedger ledger = new SendLedger(1);
         ReceiptOrder order = new ReceiptOrder();
         List<String> events = new ArrayList<>();
 
         assertTrue(ledger.reserveAndEnqueue(() -> true));
-        assertTrue(ledger.beginWrite());
-        // ACK arrives on reader thread before finishWrite() + receiptOrder.sent() run on writer thread.
+        SendLedger.WriteLease lease = ledger.beginWrite();
+        assertNotNull(lease);
         order.acknowledged(1L, () -> { ledger.acknowledged(); events.add("delivered"); });
         assertEquals(1, ledger.inFlight());
         assertTrue(events.isEmpty());
 
-        ledger.finishWrite();
+        lease.complete();
         order.sent(1L, () -> events.add("sent"));
         assertEquals(0, ledger.inFlight());
         assertEquals(List.of("sent", "delivered"), events);
@@ -99,9 +98,10 @@ public final class SendLedgerTest {
         assertTrue(ledger.reserveAndEnqueue(() -> true));
         assertTrue(ledger.reserveAndEnqueue(() -> true));
 
-        assertTrue(ledger.beginWrite());
-        ledger.finishWrite();
-        assertTrue(ledger.beginWrite()); // interrupted before finishWrite()
+        SendLedger.WriteLease first = ledger.beginWrite();
+        assertNotNull(first);
+        first.complete();
+        assertNotNull(ledger.beginWrite()); // interrupted before complete()
 
         SendLedger.Snapshot snap = ledger.closeAndSnapshot();
         assertEquals(1, snap.queued);

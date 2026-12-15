@@ -8,6 +8,22 @@ package app.f1rth.core;
 public final class SendLedger {
     public interface Enqueuer { boolean enqueue(); }
 
+    public final class WriteLease {
+        private boolean finished;
+
+        private WriteLease() { }
+
+        /** Transition this active write from writing -> unconfirmed once wire send succeeds. */
+        public void complete() {
+            synchronized (SendLedger.this) {
+                if (finished) throw new IllegalStateException("WriteLease already completed");
+                finished = true;
+                writing--;
+                unconfirmed++;
+            }
+        }
+    }
+
     private final int maxInFlight;
     private int queued;
     private int writing;
@@ -61,22 +77,15 @@ public final class SendLedger {
         return true;
     }
 
-    /** Transition queued -> writing. Returns false if teardown already closed the ledger. */
-    public synchronized boolean beginWrite() {
-        if (closed || queued <= 0) return false;
+    /** Transition queued -> writing. Returns null if teardown already closed the ledger. */
+    public synchronized WriteLease beginWrite() {
+        if (closed || queued <= 0) return null;
         queued--;
         writing++;
-        return true;
+        return new WriteLease();
     }
 
-    /** Transition writing -> unconfirmed after the wire write succeeds. */
-    public synchronized void finishWrite() {
-        if (writing <= 0) throw new IllegalStateException("No active write to finish");
-        writing--;
-        unconfirmed++;
-    }
-
-    /** Must be invoked only after {@link #finishWrite()} (ordered by {@link ReceiptOrder}). */
+    /** Must be invoked only after {@link WriteLease#complete()} (ordered by {@link ReceiptOrder}). */
     public synchronized void acknowledged() {
         if (unconfirmed <= 0) throw new IllegalStateException("No unconfirmed send to acknowledge");
         unconfirmed--;

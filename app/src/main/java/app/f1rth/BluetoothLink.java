@@ -84,9 +84,10 @@ final class BluetoothLink {
         Session s = current;
         if (s == null || !s.ready.get() || s.closed.get()) return SendStatus.NOT_READY;
         boolean accepted = s.ledger.reserveAndEnqueue(() -> s.tryEnqueue(() -> {
-            if (!s.ledger.beginWrite()) return;
+            SendLedger.WriteLease lease = s.ledger.beginWrite();
+            if (lease == null) return;
             long id = s.channel.sendText(text);
-            s.ledger.finishWrite();
+            lease.complete();
             s.receiptOrder.sent(id, () -> post(s, () -> listener.sent(localId, id, text)));
         }));
         if (!accepted) return s.closed.get() ? SendStatus.NOT_READY : SendStatus.QUEUE_FULL;
